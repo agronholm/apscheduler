@@ -35,6 +35,11 @@ APScheduler, see the :doc:`migration section <migration>`.
   which could skip or duplicate runs in ``OrTrigger`` and incorrectly match or discard
   runs in ``AndTrigger`` around daylight saving time transitions
   (`#1137 <https://github.com/agronholm/apscheduler/pull/1137>`_; PR by @Kuang-xianxin)
+- Fixed ``AndTrigger`` advancing every trigger whose fire time was within the threshold
+  of the earliest one when the fire times did not all match, instead of only the
+  trigger(s) that produced the earliest fire time, which could skip matching fire times
+  when combining three or more triggers
+  (`#1187 <https://github.com/agronholm/apscheduler/pull/1187>`_; PR by @mmporong)
 - Fixed ``CronTrigger`` raising an unhelpful ``IndexError`` instead of a descriptive
   ``ValueError`` when given a numeric ``day_of_week`` value outside the 0–7 range
   (`#1130 <https://github.com/agronholm/apscheduler/pull/1130>`_; PR by @nikolauspschuetz)

@@ -87,20 +87,24 @@ class AndTrigger(BaseCombiningTrigger):
                 ):
                     latest_fire_time = fire_time
 
-            # Replace all the fire times that were within the threshold
-            for i, _trigger in enumerate(self.triggers):
-                if (
-                    absolute_datetime_diff(self._next_fire_times[i], earliest_fire_time)
-                    <= threshold
-                ):
-                    self._next_fire_times[i] = self.triggers[i].next()
-
-            # If all the fire times were within the threshold, return the earliest one
+            # If all the fire times were within the threshold, replace all of them and
+            # return the earliest one
             if (
                 absolute_datetime_diff(latest_fire_time, earliest_fire_time)
                 <= threshold
             ):
+                for i, trigger in enumerate(self.triggers):
+                    self._next_fire_times[i] = trigger.next()
+
                 return earliest_fire_time
+
+            # Otherwise, replace only the fire times that were the earliest
+            for i, trigger in enumerate(self.triggers):
+                if (
+                    absolute_datetime_diff(self._next_fire_times[i], earliest_fire_time)
+                    == 0
+                ):
+                    self._next_fire_times[i] = trigger.next()
         else:
             raise MaxIterationsReached
 
