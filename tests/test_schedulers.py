@@ -12,7 +12,7 @@ from functools import partial
 from inspect import signature
 from queue import Queue
 from types import ModuleType
-from typing import Any, cast
+from typing import TYPE_CHECKING, Any, Literal, cast
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
@@ -68,6 +68,9 @@ from apscheduler.triggers.combining import AndTrigger
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.date import DateTrigger
 from apscheduler.triggers.interval import IntervalTrigger
+
+if TYPE_CHECKING:
+    from time_machine import TimeMachineFixture
 
 pytestmark = pytest.mark.anyio
 
@@ -1086,6 +1089,74 @@ class TestAsyncScheduler:
 
                 assert isinstance(job_added_event, JobAdded)
                 assert job_added_event.schedule_id == schedule_id
+
+    @pytest.mark.parametrize(
+        "naive, resume_offset, expected_offset",
+        [
+            pytest.param(True, timedelta(hours=-1), timedelta(0), id="naive_before"),
+            pytest.param(
+                True,
+                timedelta(hours=2, minutes=30),
+                timedelta(hours=3),
+                id="naive_past",
+            ),
+            pytest.param(
+                True,
+                timedelta(hours=4, minutes=30),
+                timedelta(hours=5),
+                id="naive_future",
+            ),
+            pytest.param(None, None, timedelta(hours=4), id="now"),
+            pytest.param(
+                False,
+                timedelta(hours=4, minutes=30),
+                timedelta(hours=5),
+                id="aware",
+            ),
+        ],
+    )
+    async def test_unpause_schedule_resume_from(
+        self,
+        raw_datastore: DataStore,
+        time_machine: TimeMachineFixture,
+        naive: bool | None,
+        resume_offset: timedelta | None,
+        expected_offset: timedelta,
+    ) -> None:
+        # Make the local time zone differ from UTC (where supported), so that reading
+        # a naive datetime as UTC instead of as local time is caught on any runner. The
+        # date is fixed and far from any DST transition.
+        time_machine.move_to(
+            datetime(2026, 6, 15, 12, 0, tzinfo=ZoneInfo("America/New_York"))
+        )
+
+        # The trigger fires hourly, starting 3 hours and 5 minutes ago, so the fire
+        # times are start + 0h, 1h, 2h, 3h (5 minutes ago), 4h (in 55 minutes), ...
+        start_time = datetime.now(UTC).replace(microsecond=0) - timedelta(
+            hours=3, minutes=5
+        )
+        resume_from: datetime | Literal["now"]
+        if resume_offset is None:
+            resume_from = "now"
+        else:
+            resume_from = start_time + resume_offset
+            if naive:
+                # A naive datetime is interpreted as local time
+                resume_from = resume_from.astimezone().replace(tzinfo=None)
+
+        async with AsyncScheduler(
+            data_store=raw_datastore, role=SchedulerRole.scheduler
+        ) as scheduler:
+            await scheduler.add_schedule(
+                dummy_async_job,
+                IntervalTrigger(hours=1, start_time=start_time),
+                id="foo",
+            )
+            await scheduler.pause_schedule("foo")
+            await scheduler.unpause_schedule("foo", resume_from=resume_from)
+            schedule = await scheduler.get_schedule("foo")
+            assert not schedule.paused
+            assert schedule.next_fire_time == start_time + expected_offset
 
     async def test_schedule_job_result_expiration_time(
         self, raw_datastore: DataStore, timezone: ZoneInfo
