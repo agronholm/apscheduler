@@ -28,7 +28,7 @@ from attr.validators import instance_of, optional
 
 from .. import JobAdded, SerializationError, TaskLookupError
 from .._context import current_async_scheduler, current_job
-from .._converters import as_enum, as_timedelta
+from .._converters import as_aware_datetime, as_enum, as_timedelta
 from .._decorators import TaskParameters, get_task_params
 from .._enums import CoalescePolicy, ConflictPolicy, JobOutcome, RunState, SchedulerRole
 from .._events import (
@@ -613,7 +613,8 @@ class AsyncScheduler:
 
         :param resume_from: the time to resume the schedules from, or ``'now'`` as a
             shorthand for ``datetime.now(tz=UTC)`` or ``None`` to resume from where the
-            schedule left off which may cause it to misfire
+            schedule left off which may cause it to misfire; a naive datetime is
+            interpreted as local time
 
         """
         self._check_initialized()
@@ -621,6 +622,8 @@ class AsyncScheduler:
 
         if resume_from == "now":
             resume_from = datetime.now(tz=UTC)
+        elif resume_from is not None:
+            resume_from = as_aware_datetime(resume_from)
 
         if resume_from is None:
             next_fire_time = schedule.next_fire_time
