@@ -53,7 +53,7 @@ APScheduler, see the :doc:`migration section <migration>`.
   (`#1158 <https://github.com/agronholm/apscheduler/pull/1158>`_; PR by @feiiiiii5)
 - Fixed ``unpause_schedule()`` raising ``TypeError`` when ``resume_from`` is a naive
   datetime; such a value is now interpreted as local time
-  (`#1235 <https://github.com/agronholm/apscheduler/pull/1235>`_; PR by @Yasser-Ameur)
+  (`#1236 <https://github.com/agronholm/apscheduler/pull/1236>`_; PR by @Yasser-Ameur)
 
 **4.0.0a6**
 
