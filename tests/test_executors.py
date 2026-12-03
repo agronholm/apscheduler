@@ -1,4 +1,5 @@
 import gc
+import logging
 import os
 import signal
 import time
@@ -255,22 +256,31 @@ def test_broken_pool():
 
 @pytest.mark.parametrize("exception", [False, True])
 @pytest.mark.anyio
-async def test_run_coroutine_job(asyncio_scheduler, asyncio_executor, exception):
+async def test_run_coroutine_job(
+    asyncio_scheduler, asyncio_executor, exception, caplog
+):
     from asyncio import Future, sleep
 
     future = Future()
     job = asyncio_scheduler.add_job(
         waiter, "interval", seconds=1, args=[sleep, exception]
     )
+    caplog.set_level(logging.INFO, logger="apscheduler.executors.default")
     asyncio_executor._run_job_success = lambda job_id, events: future.set_result(events)
     asyncio_executor._run_job_error = lambda job_id, exc, tb: future.set_exception(exc)
     asyncio_executor.submit_job(job, [datetime.now(utc)])
     events = await future
     assert len(events) == 1
+    assert any(
+        message.startswith(f'Running job "{job}" (id: {job.id}, scheduled at ')
+        for message in caplog.messages
+    )
     if exception:
         assert str(events[0].exception) == "dummy error"
+        assert f'Job "{job}" (id: {job.id}) raised an exception' in caplog.messages
     else:
         assert events[0].retval is True
+        assert f'Job "{job}" (id: {job.id}) executed successfully' in caplog.messages
 
 
 @pytest.mark.parametrize("exception", [False, True])
