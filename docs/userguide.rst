@@ -496,6 +496,8 @@ If you do not yet have logging enabled in the first place, you can do this::
     logging.getLogger('apscheduler').setLevel(logging.DEBUG)
 
 This should provide lots of useful information about what's going on inside the scheduler.
+When jobs share the same name, use the job ID to match scheduler and executor log
+messages for a specific job.
 
 Also make sure that you check the :doc:`faq` section to see if your problem already has a solution.
 
