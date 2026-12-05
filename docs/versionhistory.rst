@@ -51,6 +51,10 @@ APScheduler, see the :doc:`migration section <migration>`.
   scheduler wake up past a deadline that had already passed and process schedules in a
   tight loop
   (`#1158 <https://github.com/agronholm/apscheduler/pull/1158>`_; PR by @feiiiiii5)
+- Fixed ``CalendarIntervalTrigger`` and ``CronTrigger`` failing to restore their public
+  attributes (and ``CalendarIntervalTrigger._last_fire_date`` being converted to a
+  ``datetime`` instead of a ``date``) upon deserialization, which caused attribute access
+  and equality comparisons on deserialized triggers to fail
 
 **4.0.0a6**
 

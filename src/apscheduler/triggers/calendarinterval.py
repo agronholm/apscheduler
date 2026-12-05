@@ -6,7 +6,7 @@ from typing import Any
 import attrs
 from attr.validators import instance_of, optional
 
-from .._converters import as_aware_datetime, as_date, as_timezone
+from .._converters import as_date, as_timezone
 from .._utils import require_state_version, timezone_repr
 from ..abc import Trigger
 
@@ -78,7 +78,7 @@ class CalendarIntervalTrigger(Trigger):
     )
     _time: time = attrs.field(init=False, eq=False)
     _last_fire_date: date | None = attrs.field(
-        init=False, eq=False, converter=as_aware_datetime, default=None
+        init=False, eq=False, converter=as_date, default=None
     )
 
     def __attrs_post_init__(self) -> None:
@@ -141,7 +141,8 @@ class CalendarIntervalTrigger(Trigger):
         self.start_date = state["start_date"]
         self.end_date = state["end_date"]
         self.timezone = state["timezone"]
-        self._time = time(*state["time"], tzinfo=self.timezone)
+        self.hour, self.minute, self.second = state["time"]
+        self._time = time(self.hour, self.minute, self.second, tzinfo=self.timezone)
         self._last_fire_date = state["last_fire_date"]
 
     def __repr__(self) -> str:

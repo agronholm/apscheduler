@@ -199,3 +199,32 @@ def test_utc_timezone(utc_timezone):
         days=1, hour=1, start_date=date(2016, 3, 31), timezone=utc_timezone
     )
     assert trigger.next() == datetime(2016, 3, 31, 1, tzinfo=utc_timezone)
+
+
+def test_deserialization_preserves_state_and_equality(timezone, serializer):
+    trigger = CalendarIntervalTrigger(
+        years=1,
+        months=2,
+        weeks=3,
+        days=4,
+        hour=9,
+        minute=30,
+        second=15,
+        start_date=date(2025, 1, 1),
+        end_date=date(2030, 12, 31),
+        timezone=timezone,
+    )
+    first_fire_time = trigger.next()
+    assert first_fire_time == datetime(2025, 1, 1, 9, 30, 15, tzinfo=timezone)
+
+    deserialized = serializer.deserialize(serializer.serialize(trigger))
+    assert deserialized == trigger
+    assert (deserialized.hour, deserialized.minute, deserialized.second) == (9, 30, 15)
+    assert type(deserialized._last_fire_date) is date
+    assert deserialized._last_fire_date == date(2025, 1, 1)
+
+    # Re-serializing before calling next() should keep working identically
+    roundtripped = serializer.deserialize(serializer.serialize(deserialized))
+    assert roundtripped == trigger
+    assert type(roundtripped._last_fire_date) is date
+    assert roundtripped.next() == trigger.next()
