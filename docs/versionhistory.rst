@@ -55,6 +55,7 @@ APScheduler, see the :doc:`migration section <migration>`.
   attributes (and ``CalendarIntervalTrigger._last_fire_date`` being converted to a
   ``datetime`` instead of a ``date``) upon deserialization, which caused attribute access
   and equality comparisons on deserialized triggers to fail
+  (`#1238 <https://github.com/agronholm/apscheduler/pull/1238>`_; PR by @Asimmirzac)
 
 **4.0.0a6**
 
