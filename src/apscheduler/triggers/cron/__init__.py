@@ -56,14 +56,14 @@ class CronTrigger(Trigger):
         ("second", BaseField),
     ]
 
-    year: int | str | None = None
-    month: int | str | None = None
-    day: int | str | None = None
-    week: int | str | None = None
-    day_of_week: int | str | None = None
-    hour: int | str | None = None
-    minute: int | str | None = None
-    second: int | str | None = None
+    year: int | str | None = attrs.field(default=None, eq=False)
+    month: int | str | None = attrs.field(default=None, eq=False)
+    day: int | str | None = attrs.field(default=None, eq=False)
+    week: int | str | None = attrs.field(default=None, eq=False)
+    day_of_week: int | str | None = attrs.field(default=None, eq=False)
+    hour: int | str | None = attrs.field(default=None, eq=False)
+    minute: int | str | None = attrs.field(default=None, eq=False)
+    second: int | str | None = attrs.field(default=None, eq=False)
     start_time: datetime = attrs.field(
         converter=as_datetime,
         validator=instance_of(datetime),
@@ -77,7 +77,7 @@ class CronTrigger(Trigger):
     timezone: tzinfo = attrs.field(
         converter=as_timezone, validator=instance_of(tzinfo), factory=get_localzone
     )
-    _fields: list[BaseField] = attrs.field(init=False, eq=False, factory=list)
+    _fields: list[BaseField] = attrs.field(init=False, factory=list)
     _last_fire_time: datetime | None = attrs.field(
         converter=as_aware_datetime, init=False, eq=False, default=None
     )
@@ -289,6 +289,16 @@ class CronTrigger(Trigger):
         self.start_time = state["start_time"]
         self.end_time = state["end_time"]
         self._last_fire_time = state["last_fire_time"]
+        (
+            self.year,
+            self.month,
+            self.day,
+            self.week,
+            self.day_of_week,
+            self.hour,
+            self.minute,
+            self.second,
+        ) = state["fields"]
         self._set_fields(state["fields"])
 
     def __repr__(self) -> str:

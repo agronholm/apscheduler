@@ -592,3 +592,44 @@ def test_non_existing_naive_end_time() -> None:
     end_time = datetime(2025, 3, 30, 2, 30)
     with pytest.raises(ValueError):
         CronTrigger(timezone=tz, start_time=start_time, end_time=end_time)
+
+
+def test_deserialization_preserves_state_and_equality(timezone, serializer) -> None:
+    start_time = datetime(2025, 1, 1, tzinfo=timezone)
+    end_time = datetime(2026, 12, 31, tzinfo=timezone)
+    trigger = CronTrigger(
+        year="2025/2",
+        month="jan-mar",
+        day="4th wed",
+        day_of_week="mon-fri",
+        hour=9,
+        minute="*/15",
+        second=0,
+        start_time=start_time,
+        end_time=end_time,
+        timezone=timezone,
+    )
+    trigger.next()
+
+    deserialized = serializer.deserialize(serializer.serialize(trigger))
+    assert deserialized == trigger
+    assert deserialized.year == "2025/2"
+    assert deserialized.month == "jan-mar"
+    assert deserialized.day == "4th wed"
+    assert deserialized.week == "*"
+    assert deserialized.day_of_week == "mon-fri"
+    assert deserialized.hour == "9"
+    assert deserialized.minute == "*/15"
+    assert deserialized.second == "0"
+    assert deserialized.next() == trigger.next()
+
+
+def test_equality(timezone) -> None:
+    start_time = datetime(2025, 1, 1, tzinfo=timezone)
+    trigger1 = CronTrigger(hour=9, minute=30, start_time=start_time, timezone=timezone)
+    trigger2 = CronTrigger(
+        hour="9", minute="30", second=0, start_time=start_time, timezone=timezone
+    )
+    trigger3 = CronTrigger(hour=10, minute=30, start_time=start_time, timezone=timezone)
+    assert trigger1 == trigger2
+    assert trigger1 != trigger3

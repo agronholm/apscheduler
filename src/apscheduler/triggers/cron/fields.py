@@ -109,6 +109,16 @@ class BaseField:
 
         raise ValueError(f"Unrecognized expression {expr!r} for field {self.name!r}")
 
+    def __eq__(self, other: object) -> bool:
+        if isinstance(other, BaseField):
+            return (
+                type(self) is type(other)
+                and self.name == other.name
+                and self.expressions == other.expressions
+            )
+
+        return NotImplemented
+
     def __str__(self) -> str:
         expr_strings = (str(e) for e in self.expressions)
         return ",".join(expr_strings)
