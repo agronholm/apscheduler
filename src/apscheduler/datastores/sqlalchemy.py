@@ -1195,16 +1195,24 @@ class SQLAlchemyDataStore(BaseExternalDataStore):
 
                     # Finish any jobs whose leases have expired
                     now = datetime.now(UTC)
-                    query = select(
-                        self._t_jobs.c.id,
-                        self._t_jobs.c.task_id,
-                        self._t_jobs.c.schedule_id,
-                        self._t_jobs.c.scheduled_fire_time,
-                        self._t_jobs.c.acquired_by,
-                        self._t_jobs.c.result_expiration_time,
-                    ).where(
-                        self._t_jobs.c.acquired_by.isnot(None),
-                        self._t_jobs.c.acquired_until < now,
+                    # Lock the rows so that a concurrent acquire_jobs() call either
+                    # skips these jobs or this query skips the jobs it acquires; this
+                    # prevents cleanup() from decrementing running job counts and
+                    # deleting jobs that were just re-acquired by another scheduler
+                    query = (
+                        select(
+                            self._t_jobs.c.id,
+                            self._t_jobs.c.task_id,
+                            self._t_jobs.c.schedule_id,
+                            self._t_jobs.c.scheduled_fire_time,
+                            self._t_jobs.c.acquired_by,
+                            self._t_jobs.c.result_expiration_time,
+                        )
+                        .where(
+                            self._t_jobs.c.acquired_by.isnot(None),
+                            self._t_jobs.c.acquired_until < now,
+                        )
+                        .with_for_update(skip_locked=True)
                     )
                     for row in await self._execute(conn, query):
                         result = JobResult(
