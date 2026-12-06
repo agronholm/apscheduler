@@ -43,6 +43,9 @@ APScheduler, see the :doc:`migration section <migration>`.
   was given, using the wrong date when the previous fire time was in a different time
   zone or had been moved past midnight by jitter, and defaulting ``start_date`` to the
   current date in the local time zone instead of the trigger's time zone
+- Fixed ``CalendarIntervalTrigger`` returning the same fire time indefinitely when a
+  jittered fire time crossed a DST fall-back transition, which could make a job with
+  ``jitter`` run in an infinite loop
 
 **3.11.3**
 
