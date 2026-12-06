@@ -118,10 +118,15 @@ class CalendarIntervalTrigger(BaseTrigger):
         if previous_fire_time:
             previous_fire_time = previous_fire_time.astimezone(self.timezone)
             previous_date = previous_fire_time.date()
-            if self.jitter and previous_fire_time.time() < self._time.replace(
-                tzinfo=None
+            if (
+                self.jitter
+                and previous_fire_time.timestamp()
+                < datetime.combine(previous_date, self._time).timestamp()
             ):
-                # The jitter carried the previous fire time past midnight
+                # The jitter carried the previous fire time past midnight. Compare
+                # instants instead of wall clock times, as a DST fall-back moves the
+                # wall clock back past the designated time while the instant still
+                # advances.
                 previous_date -= timedelta(days=1)
 
         while True:
