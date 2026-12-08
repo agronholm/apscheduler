@@ -6,6 +6,10 @@ APScheduler, see the :doc:`migration section <migration>`.
 
 **UNRELEASED**
 
+- **BREAKING** Restricted the JSON and CBOR serializers to only deserialize the built-in
+  triggers, built-in exceptions and the classes listed in the new ``allowed_types``
+  option, as deserializing arbitrary classes from tampered data could lead to remote code
+  execution (`GHSA-9cfw-f3f9-7mm7 <https://github.com/advisories/GHSA-9cfw-f3f9-7mm7>`_)
 - **BREAKING** Switched the MongoDB data store to use the asynchronous API in
   ``pymongo`` and bumped the minimum ``pymongo`` version to v4.13.0
 - Bumped up the CBOR serializer's ``cbor2`` dependency to v6.0+

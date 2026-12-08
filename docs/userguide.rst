@@ -627,6 +627,20 @@ built-in alternatives are:
 The former requires the cbor2_ library, but supports a wider variety of types natively.
 The latter has no dependencies but has very limited support for different types.
 
+Both of these serializers can also handle objects of other types if they implement
+``__getstate__()`` and ``__setstate__()``, but for security reasons, they will only
+deserialize the built-in triggers, built-in exceptions and the types you explicitly list
+in the ``allowed_types`` option. For example, if you use a custom trigger class or pass
+instances of your own class as task arguments::
+
+    from apscheduler.serializers.json import JSONSerializer
+
+    serializer = JSONSerializer(allowed_types=[MyCustomTrigger, MyArgumentClass])
+
+.. warning:: Only list types whose ``__setstate__()`` method is safe to call with any
+    data, as anybody who can alter the serialized data can choose which of the listed
+    types get instantiated and with which state.
+
 The third point relates to situations where you're essentially adding the same schedule
 to the data store over and over again. If you don't specify a static identifier for
 the schedules added at the start of the application, you will end up with an increasing
