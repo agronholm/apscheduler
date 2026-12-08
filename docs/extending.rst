@@ -43,6 +43,9 @@ Requirements and constraints for trigger classes:
   state as the original
 * :meth:`~abc.Trigger.__getstate__` may only return an object containing types
   serializable by :class:`~abc.Serializer`
+* To deserialize the trigger with :class:`~serializers.json.JSONSerializer` or
+  :class:`~serializers.cbor.CBORSerializer`, the trigger class must be added to the
+  serializer's ``allowed_types``
 
 Triggers are stateful objects. The :meth:`~abc.Trigger.next` method is where you
 determine the next run time based on the current state of the trigger. The trigger's
