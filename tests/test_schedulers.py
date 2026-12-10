@@ -1161,6 +1161,62 @@ class TestProcessJobs:
         freeze_time.set(now)
         assert scheduler._process_jobs() == 1
 
+    @pytest.mark.parametrize(
+        "now_timestamp",
+        [
+            pytest.param(1792891800, id="second_occurrence"),
+            pytest.param(1792889995, id="end_of_first_occurrence"),
+        ],
+    )
+    def test_jobstore_retry_wait_time_in_repeated_dst_hour(
+        self, freeze_time, timezone, now_timestamp
+    ):
+        """
+        Tests that a failing job store is retried after ``jobstore_retry_interval``
+        seconds of elapsed time while the clocks are turned back.
+
+        Adding the retry interval to the wall clock time used to lose the DST fold,
+        so the retry was scheduled an hour too early (making the scheduler retry the
+        failing job store without any delay) or an hour too late.
+
+        """
+        # 2026-10-25 02:30:00 CET (fold=1) and 02:59:55 CEST (fold=0) in Europe/Berlin
+        now = datetime.fromtimestamp(now_timestamp, timezone)
+        jobstore = MagicMock(BaseJobStore)
+        jobstore.get_due_jobs.side_effect = RuntimeError("database unavailable")
+        jobstore.get_next_run_time.configure_mock(return_value=None)
+        scheduler = DummyScheduler(jobstores={"default": jobstore}, timezone=timezone)
+        freeze_time.set(now)
+        assert scheduler._process_jobs() == scheduler.jobstore_retry_interval
+
+    def test_wait_time_in_repeated_dst_hour(self, freeze_time, timezone):
+        """
+        Tests that the earliest next run time among the job stores is picked by
+        comparing instants, not wall clock times, while the clocks are turned back.
+
+        """
+        now = datetime.fromtimestamp(1792888200, timezone)  # 02:30 CEST
+        first_run_time = datetime.fromtimestamp(1792889100, timezone)  # 02:45 CEST
+        second_run_time = datetime.fromtimestamp(1792890900, timezone)  # 02:15 CET
+        jobstores = {
+            "first": MagicMock(BaseJobStore),
+            "second": MagicMock(BaseJobStore),
+        }
+        scheduler = DummyScheduler(jobstores=jobstores, timezone=timezone)
+        # Job run times share the scheduler's time zone, as they do with in-memory
+        # job stores
+        for jobstore, next_run_time in [
+            (jobstores["first"], first_run_time),
+            (jobstores["second"], second_run_time),
+        ]:
+            jobstore.get_due_jobs.configure_mock(return_value=[])
+            jobstore.get_next_run_time.configure_mock(
+                return_value=next_run_time.astimezone(scheduler.timezone)
+            )
+
+        freeze_time.set(now)
+        assert scheduler._process_jobs() == 900
+
 
 class SchedulerImplementationTestBase:
     @pytest.fixture(autouse=True)
