@@ -10,6 +10,7 @@ APScheduler, see the :doc:`migration section <migration>`.
   comparisons during a repeated DST hour, which could make it retry a failing job store
   without any delay (or an hour too late), or wake up too late when several in-memory
   job stores had jobs scheduled within the repeated hour
+  (`#1242 <https://github.com/agronholm/apscheduler/pull/1242>`_; PR by @marco8154)
 - Fixed ``AsyncIOScheduler`` permanently stopping the processing of jobs if
   ``_process_jobs()`` raised an exception, as the wakeup timer was then never rearmed
   (`#1132 <https://github.com/agronholm/apscheduler/pull/1132>`_; PR by @sundasnoreen-sr)
