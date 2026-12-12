@@ -79,6 +79,15 @@ def test_start_date_across_fold(
     assert result.timestamp() >= max(start.timestamp(), now.timestamp())
 
 
+@pytest.mark.parametrize("offset_us, expected_ms", [(-1, 200), (0, 200), (1, 400)])
+def test_fractional_interval_boundary(offset_us, expected_ms):
+    start = datetime(2025, 1, 1, tzinfo=ZoneInfo("UTC"))
+    trigger = IntervalTrigger(seconds=0.2, start_date=start)
+    now = start + timedelta(milliseconds=200, microseconds=offset_us)
+    expected = start + timedelta(milliseconds=expected_ms)
+    assert trigger.get_next_fire_time(None, now) == expected
+
+
 def test_within(trigger, timezone):
     """
     Tests that if "now" is between "start_date" and the next interval, it will return the next
