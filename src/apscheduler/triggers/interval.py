@@ -1,6 +1,5 @@
 import random
-from datetime import datetime, timedelta
-from math import ceil
+from datetime import datetime, timedelta, timezone
 
 from tzlocal import get_localzone
 
@@ -78,11 +77,13 @@ class IntervalTrigger(BaseTrigger):
         elif self.start_date.timestamp() > now.timestamp():
             next_fire_time = self.start_date.timestamp()
         else:
-            timediff = now.timestamp() - self.start_date.timestamp()
-            next_interval_num = ceil(timediff / self.interval_length)
-            next_fire_time = (
-                self.start_date.timestamp() + self.interval_length * next_interval_num
-            )
+            start = self.start_date.astimezone(timezone.utc)
+            elapsed = now.astimezone(timezone.utc) - start
+            intervals, remainder = divmod(elapsed, self.interval)
+            if remainder:
+                intervals += 1
+
+            next_fire_time = (start + self.interval * intervals).timestamp()
 
         if self.jitter is not None:
             next_fire_time += random.uniform(0, self.jitter)
