@@ -51,6 +51,8 @@ APScheduler, see the :doc:`migration section <migration>`.
   scheduler wake up past a deadline that had already passed and process schedules in a
   tight loop
   (`#1158 <https://github.com/agronholm/apscheduler/pull/1158>`_; PR by @feiiiiii5)
+- Fixed ``PsycopgEventBroker`` re-publishing the previous event on every idle keepalive
+  interval instead of sending ``SELECT 1``
 
 **4.0.0a6**
 

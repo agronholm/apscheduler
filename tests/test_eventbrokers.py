@@ -1,12 +1,14 @@
 from __future__ import annotations
 
+from collections.abc import AsyncGenerator
 from contextlib import AsyncExitStack
 from datetime import UTC, datetime
 from logging import Logger
+from typing import Any
 
 import pytest
 from _pytest.logging import LogCaptureFixture
-from anyio import CancelScope, create_memory_object_stream, fail_after
+from anyio import CancelScope, create_memory_object_stream, fail_after, sleep_forever
 
 from apscheduler import Event, ScheduleAdded
 from apscheduler.abc import EventBroker
@@ -192,3 +194,48 @@ def test_psycopg_broker_from_async_engine() -> None:
     assert broker.conninfo == (
         "postgresql://myuser:c %2F%25%40@localhost:7654/dbname?opt1=foo&opt2=bar"
     )
+
+
+async def test_psycopg_broker_idle_keepalive_does_not_republish(
+    monkeypatch: pytest.MonkeyPatch, logger: Logger
+) -> None:
+    pytest.importorskip(
+        "psycopg", exc_type=ImportError, reason="psycopg is not installed"
+    )
+    from psycopg import AsyncConnection
+
+    from apscheduler.eventbrokers.psycopg import PsycopgEventBroker
+
+    query_send, query_receive = create_memory_object_stream[
+        tuple[str, list[str] | None]
+    ](10)
+
+    class FakeConnection:
+        async def execute(self, query: str, params: list[str] | None = None) -> None:
+            if not query.startswith("LISTEN "):
+                await query_send.send((query, params))
+
+        async def notifies(self) -> AsyncGenerator[Any, None]:
+            await sleep_forever()
+            yield
+
+        async def close(self) -> None:
+            pass
+
+    async def fake_connect(conninfo: str, **options: Any) -> FakeConnection:
+        return FakeConnection()
+
+    monkeypatch.setattr(AsyncConnection, "connect", fake_connect)
+
+    broker = PsycopgEventBroker("postgresql://localhost/testdb", max_idle_time=0.05)
+    with query_send, query_receive:
+        async with AsyncExitStack() as exit_stack:
+            await broker.start(exit_stack, logger)
+            await broker.publish(Event())
+            with fail_after(3):
+                while (query1 := await query_receive.receive()) == ("SELECT 1", None):
+                    pass
+                query2 = await query_receive.receive()
+
+    assert query1[0] == "SELECT pg_notify(%t, %t)"
+    assert query2 == ("SELECT 1", None)
