@@ -6,6 +6,9 @@ APScheduler, see the :doc:`migration section <migration>`.
 
 **UNRELEASED**
 
+- Fixed ``IntervalTrigger`` sometimes skipping a fire time when the first check
+  landed exactly on a fractional interval boundary
+  (`#1244 <https://github.com/agronholm/apscheduler/issues/1244>`_; PR by @ADI238IND)
 - Fixed ``AsyncIOScheduler`` permanently stopping the processing of jobs if
   ``_process_jobs()`` raised an exception, as the wakeup timer was then never rearmed
   (`#1132 <https://github.com/agronholm/apscheduler/pull/1132>`_; PR by @sundasnoreen-sr)
