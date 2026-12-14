@@ -135,6 +135,7 @@ skip_missing_interpreters = true
 requires = ["tox >= 4.22"]
 
 [tool.tox.env_run_base]
+pass_env = ["APSCHEDULER_TEST_MYSQL_PUBLIC_KEY"]
 commands = [["pytest", { replace = "posargs", extend = true }]]
 package = "editable"
 dependency_groups = ["test"]
