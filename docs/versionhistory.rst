@@ -51,6 +51,9 @@ APScheduler, see the :doc:`migration section <migration>`.
   scheduler wake up past a deadline that had already passed and process schedules in a
   tight loop
   (`#1158 <https://github.com/agronholm/apscheduler/pull/1158>`_; PR by @feiiiiii5)
+- Fixed ``SQLAlchemyDataStore`` retaining the previous schedule's lease on replacement,
+  which allowed a late release to overwrite the replacement's trigger and fire times
+  (`#1247 <https://github.com/agronholm/apscheduler/issues/1247>`_; PR by @reddygopalkrishna)
 
 **4.0.0a6**
 
