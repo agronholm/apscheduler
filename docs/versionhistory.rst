@@ -8,6 +8,7 @@ APScheduler, see the :doc:`migration section <migration>`.
 
 - Fixed zero-limit acquisition in the memory and MongoDB data stores, and restored
   unlimited job acquisition in the MongoDB data store
+  (`#1249 <https://github.com/agronholm/apscheduler/pull/1249>`_; PR by @RajivRanganath)
 - **BREAKING** Switched the MongoDB data store to use the asynchronous API in
   ``pymongo`` and bumped the minimum ``pymongo`` version to v4.13.0
 - Bumped up the CBOR serializer's ``cbor2`` dependency to v6.0+
