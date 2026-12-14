@@ -76,6 +76,19 @@ def test_get_next_fire_time(
 
 
 @pytest.mark.parametrize(
+    "fraction, microsecond",
+    [("5", 500000), ("001", 1000), ("123456", 123456)],
+)
+def test_fractional_seconds(fraction, microsecond):
+    run_date = f"2009-07-06T12:00:00.{fraction}Z"
+    trigger = DateTrigger(run_date, timezone="UTC")
+    now = datetime(2009, 7, 6, tzinfo=pytz.utc)
+    assert trigger.get_next_fire_time(None, now) == now.replace(
+        hour=12, microsecond=microsecond
+    )
+
+
+@pytest.mark.parametrize(
     "is_dst", [True, False], ids=["daylight saving", "standard time"]
 )
 def test_dst_change(is_dst):

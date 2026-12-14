@@ -182,6 +182,9 @@ def convert_to_datetime(input, tz, arg_name):
             sign = 1 if tzname[0] == "+" else -1
             tz = timezone(sign * timedelta(hours=hours, minutes=minutes))
 
+        if values["microsecond"]:
+            values["microsecond"] = values["microsecond"].ljust(6, "0")
+
         values = {k: int(v or 0) for k, v in values.items()}
         datetime_ = datetime(**values)
     else:
