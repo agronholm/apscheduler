@@ -22,7 +22,12 @@ jobs:
         cache: pip
         cache-dependency-path: pyproject.toml
     - name: Start external services
-      run: docker compose up -d
+      run: docker compose up --wait --wait-timeout 90
+    - name: Pin the MySQL authentication key for asyncmy
+      run: |
+        mysql_key="$RUNNER_TEMP/apscheduler-mysql-public-key.pem"
+        docker compose cp mysql:/var/lib/mysql/public_key.pem "$mysql_key"
+        echo "APSCHEDULER_TEST_MYSQL_PUBLIC_KEY=$mysql_key" >> "$GITHUB_ENV"
     - name: Ensure pip >= v25.1
       run: python -m pip install "pip >= 25.1"
     - name: Install the project and its dependencies

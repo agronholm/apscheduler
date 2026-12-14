@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import os
 from collections.abc import AsyncGenerator, Generator
 from contextlib import AsyncExitStack
 from logging import Logger
@@ -11,6 +12,7 @@ from zoneinfo import ZoneInfo
 import pytest
 import sniffio
 from _pytest.fixtures import SubRequest
+from anyio import Path as AsyncPath
 from pytest_lazy_fixtures import lf
 
 from apscheduler.abc import DataStore, EventBroker, Serializer
@@ -260,8 +262,16 @@ async def asyncmy_store() -> AsyncGenerator[DataStore, None]:
 
     from apscheduler.datastores.sqlalchemy import SQLAlchemyDataStore
 
+    public_key_path = os.environ.get("APSCHEDULER_TEST_MYSQL_PUBLIC_KEY")
+    connect_args = (
+        {"server_public_key": await AsyncPath(public_key_path).read_bytes()}
+        if public_key_path
+        else {}
+    )
     engine = create_async_engine(
-        "mysql+asyncmy://root:secret@localhost/testdb?charset=utf8mb4", future=True
+        "mysql+asyncmy://root:secret@localhost/testdb?charset=utf8mb4",
+        future=True,
+        connect_args=connect_args,
     )
     try:
         yield SQLAlchemyDataStore(engine, start_from_scratch=True)
