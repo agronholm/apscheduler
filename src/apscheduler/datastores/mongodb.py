@@ -332,6 +332,9 @@ class MongoDBDataStore(BaseExternalDataStore):
     async def acquire_schedules(
         self, scheduler_id: str, lease_duration: timedelta, limit: int
     ) -> list[Schedule]:
+        if limit == 0:
+            return []
+
         schedules: list[Schedule] = []
 
         # Fetch up to {limit} schedules
@@ -536,6 +539,9 @@ class MongoDBDataStore(BaseExternalDataStore):
     async def acquire_jobs(
         self, scheduler_id: str, lease_duration: timedelta, limit: int | None = None
     ) -> list[Job]:
+        if limit == 0:
+            return []
+
         events: list[JobAcquired | JobReleased] = []
         async for attempt in self._retry():
             async with AsyncExitStack() as exit_stack:
@@ -554,7 +560,7 @@ class MongoDBDataStore(BaseExternalDataStore):
                         ]
                     },
                     sort=[("created_at", ASCENDING)],
-                    limit=limit,
+                    limit=0 if limit is None else limit,
                     session=session,
                 ).to_list()
 

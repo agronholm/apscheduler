@@ -212,6 +212,18 @@ async def test_remove_schedules(
     assert not events
 
 
+async def test_acquire_schedules_zero_limit(
+    datastore: DataStore, schedules: list[Schedule]
+) -> None:
+    for schedule in schedules:
+        await datastore.add_schedule(schedule, ConflictPolicy.exception)
+
+    lease_duration = timedelta(seconds=30)
+    assert await datastore.acquire_schedules("scheduler1", lease_duration, 0) == []
+    acquired = await datastore.acquire_schedules("scheduler2", lease_duration, 3)
+    assert [schedule.id for schedule in acquired] == ["s1", "s2", "s3"]
+
+
 @pytest.mark.skipif(
     platform.python_implementation() != "CPython",
     reason="time-machine is not available",
@@ -411,6 +423,20 @@ async def test_acquire_schedules_lock_timeout(
     )
     assert len(acquired3) == 1
     assert acquired3[0].id == "s1"
+
+
+async def test_acquire_jobs_zero_limit(datastore: DataStore) -> None:
+    await datastore.add_task(
+        Task(id="task1", func="contextlib:asynccontextmanager", job_executor="async")
+    )
+    jobs = [Job(task_id="task1", executor="async") for _ in range(2)]
+    for job in jobs:
+        await datastore.add_job(job)
+
+    lease_duration = timedelta(seconds=30)
+    assert await datastore.acquire_jobs("worker1", lease_duration, 0) == []
+    acquired = await datastore.acquire_jobs("worker2", lease_duration)
+    assert {job.id for job in acquired} == {job.id for job in jobs}
 
 
 async def test_acquire_multiple_workers(datastore: DataStore) -> None:

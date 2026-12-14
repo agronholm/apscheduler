@@ -144,6 +144,9 @@ class MemoryDataStore(BaseDataStore):
     async def acquire_schedules(
         self, scheduler_id: str, lease_duration: timedelta, limit: int
     ) -> list[Schedule]:
+        if limit == 0:
+            return []
+
         now = datetime.now(UTC)
         acquired_until = now + lease_duration
         schedules: list[Schedule] = []
@@ -236,6 +239,9 @@ class MemoryDataStore(BaseDataStore):
     async def acquire_jobs(
         self, scheduler_id: str, lease_duration: timedelta, limit: int | None = None
     ) -> list[Job]:
+        if limit == 0:
+            return []
+
         now = datetime.now(UTC)
         acquired_until = now + lease_duration
         jobs: list[Job] = []

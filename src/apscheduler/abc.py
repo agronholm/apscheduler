@@ -260,7 +260,7 @@ class DataStore(metaclass=ABCMeta):
         :param scheduler_id: unique identifier of the scheduler
         :param lease_duration: the duration of the lease, after which the schedules can be
             acquired by another scheduler even if ``acquired_by`` is not ``None``
-        :param limit: maximum number of schedules to claim
+        :param limit: maximum number of schedules to claim (zero claims none)
         :return: the list of claimed schedules
         """
 
@@ -322,7 +322,8 @@ class DataStore(metaclass=ABCMeta):
         :param scheduler_id: unique identifier of the scheduler
         :param lease_duration: the duration of the lease, after which the jobs will be
             considered to be dead if the scheduler doesn't extend the lease duration
-        :param limit: maximum number of jobs to claim and return
+        :param limit: maximum number of jobs to claim and return (zero claims none,
+            ``None`` applies no limit)
         :return: the list of claimed jobs
         """
 
