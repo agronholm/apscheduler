@@ -141,7 +141,8 @@ class CalendarIntervalTrigger(Trigger):
         self.start_date = state["start_date"]
         self.end_date = state["end_date"]
         self.timezone = state["timezone"]
-        self._time = time(*state["time"], tzinfo=self.timezone)
+        self.hour, self.minute, self.second = state["time"]
+        self._time = time(self.hour, self.minute, self.second, tzinfo=self.timezone)
         self._last_fire_date = state["last_fire_date"]
 
     def __repr__(self) -> str:
