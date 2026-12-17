@@ -167,13 +167,17 @@ class TestAsyncScheduler:
             armed = [False]
             original_init = AsyncScheduler._ensure_services_initialized
 
-            async def slow_init(self: AsyncScheduler, exit_stack: AsyncExitStack) -> None:
+            async def slow_init(
+                self: AsyncScheduler, exit_stack: AsyncExitStack
+            ) -> None:
                 if armed[0]:
                     starting.set()
                     await release.wait()
                 await original_init(self, exit_stack)
 
-            mocker.patch.object(AsyncScheduler, "_ensure_services_initialized", slow_init)
+            mocker.patch.object(
+                AsyncScheduler, "_ensure_services_initialized", slow_init
+            )
             armed[0] = True
             with fail_after(10):
                 async with anyio.create_task_group() as task_group:
