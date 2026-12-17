@@ -820,8 +820,13 @@ class AsyncScheduler:
         For that, see :meth:`wait_until_stopped`.
 
         """
-        if self._state is RunState.started and self._scheduler_cancel_scope:
-            self._state = RunState.stopping
+        if self._state in (RunState.stopping, RunState.stopped):
+            return
+
+        # The scheduler may still be starting up: remember that it has to stop as
+        # soon as it has finished initializing its services.
+        self._state = RunState.stopping
+        if self._scheduler_cancel_scope:
             self._scheduler_cancel_scope.cancel()
 
     async def wait_until_stopped(self) -> None:
@@ -866,6 +871,11 @@ class AsyncScheduler:
                 async with create_task_group() as task_group:
                     self._scheduler_cancel_scope = task_group.cancel_scope
                     exit_stack.callback(setattr, self, "_scheduler_cancel_scope", None)
+
+                    if self._state is RunState.stopping:
+                        # stop() was called while the services were still starting up
+                        task_status.started()
+                        return
 
                     # Start periodic cleanups
                     if self.cleanup_interval:
