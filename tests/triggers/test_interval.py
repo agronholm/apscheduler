@@ -91,6 +91,25 @@ def test_within(trigger, timezone):
     )
 
 
+@pytest.mark.parametrize(
+    "now_offset, expected_offset",
+    [
+        (timedelta(milliseconds=199), timedelta(milliseconds=200)),
+        (timedelta(milliseconds=200), timedelta(milliseconds=200)),
+        (timedelta(milliseconds=201), timedelta(milliseconds=400)),
+        (timedelta(milliseconds=400), timedelta(milliseconds=400)),
+        (timedelta(milliseconds=600), timedelta(milliseconds=600)),
+    ],
+)
+def test_fractional_interval_boundary(now_offset, expected_offset):
+    """A "now" exactly on a fractional interval boundary is due immediately."""
+    start = datetime(2025, 1, 1, tzinfo=ZoneInfo("UTC"))
+    trigger = IntervalTrigger(seconds=0.2, start_date=start)
+    assert trigger.get_next_fire_time(None, start + now_offset) == (
+        start + expected_offset
+    )
+
+
 def test_no_start_date(timezone):
     trigger = IntervalTrigger(seconds=2, timezone=timezone)
     now = datetime.now(timezone)

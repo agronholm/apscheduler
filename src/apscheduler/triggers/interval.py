@@ -1,6 +1,5 @@
 import random
-from datetime import datetime, timedelta
-from math import ceil
+from datetime import datetime, timedelta, timezone
 
 from tzlocal import get_localzone
 
@@ -78,8 +77,17 @@ class IntervalTrigger(BaseTrigger):
         elif self.start_date.timestamp() > now.timestamp():
             next_fire_time = self.start_date.timestamp()
         else:
-            timediff = now.timestamp() - self.start_date.timestamp()
-            next_interval_num = ceil(timediff / self.interval_length)
+            # Use exact timedelta arithmetic instead of float timestamps, so
+            # that a "now" exactly on a fractional interval boundary (e.g.
+            # 200 ms after the start with a 0.2 s interval) does not get
+            # rounded up to the following interval. Converting to UTC first
+            # keeps the elapsed time correct across DST transitions.
+            elapsed = now.astimezone(timezone.utc) - self.start_date.astimezone(
+                timezone.utc
+            )
+            elapsed_us = elapsed // timedelta(microseconds=1)
+            interval_us = self.interval // timedelta(microseconds=1)
+            next_interval_num = -(-elapsed_us // interval_us)
             next_fire_time = (
                 self.start_date.timestamp() + self.interval_length * next_interval_num
             )
