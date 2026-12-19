@@ -1158,8 +1158,12 @@ class TestProcessJobs:
         jobstore = MagicMock(BaseJobStore)
         jobstore.get_next_run_time.configure_mock(return_value=next_run_time)
         scheduler = DummyScheduler(jobstores={"default": jobstore}, timezone=timezone)
-        freeze_time.set(now)
-        assert scheduler._process_jobs() == 1
+        scheduler.start()
+        try:
+            freeze_time.set(now)
+            assert scheduler._process_jobs() == 1
+        finally:
+            scheduler.shutdown()
 
 
 class SchedulerImplementationTestBase:
@@ -1274,6 +1278,46 @@ class TestAsyncIOScheduler(SchedulerImplementationTestBase):
         event_loop.call_soon_threadsafe(event_loop.stop)
         thread.join()
         event_loop.close()
+
+    @pytest.mark.parametrize("delay", [0, 60], ids=["due", "future"])
+    def test_queued_wakeup_after_shutdown(self, scheduler, monkeypatch, delay):
+        async def run():
+            store = MemoryJobStore()
+            # Persistent job stores can still contain jobs after shutdown.
+            monkeypatch.setattr(store, "shutdown", MagicMock())
+            get_due_jobs = MagicMock(wraps=store.get_due_jobs)
+            monkeypatch.setattr(store, "get_due_jobs", get_due_jobs)
+            scheduler.add_jobstore(store)
+            scheduler.start()
+            try:
+                await asyncio.sleep(0)
+                get_due_jobs.reset_mock()
+                errors = []
+                loop = asyncio.get_running_loop()
+                loop.set_exception_handler(lambda _, context: errors.append(context))
+
+                # Shutdown and the add_job wakeup are queued on the same loop.
+                scheduler.shutdown()
+                scheduler.add_job(
+                    int,
+                    "date",
+                    run_date=datetime.now(timezone.utc) + timedelta(seconds=delay),
+                    id="job",
+                    args=["42"],
+                    misfire_grace_time=None,
+                )
+                await asyncio.sleep(0)
+
+                assert scheduler.state == STATE_STOPPED
+                assert store.lookup_job("job") is not None
+                assert not errors
+                get_due_jobs.assert_not_called()
+            finally:
+                if scheduler.running:
+                    scheduler.shutdown()
+                    await asyncio.sleep(0)
+
+        asyncio.run(run())
 
     def test_wakeup_rearms_timer_on_error(self, scheduler, caplog):
         """
