@@ -6,6 +6,10 @@ APScheduler, see the :doc:`migration section <migration>`.
 
 **UNRELEASED**
 
+- Fixed ``IntervalTrigger`` accepting a negative interval, which wedged the
+  scheduler so that no jobs ran; a negative interval now raises ``ValueError``
+  (`#1260 <https://github.com/agronholm/apscheduler/issues/1260>`_;
+  PR by @wangentong50-cmyk)
 - Fixed ``AsyncIOScheduler`` permanently stopping the processing of jobs if
   ``_process_jobs()`` raised an exception, as the wakeup timer was then never rearmed
   (`#1132 <https://github.com/agronholm/apscheduler/pull/1132>`_; PR by @sundasnoreen-sr)
