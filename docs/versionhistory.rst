@@ -6,6 +6,9 @@ APScheduler, see the :doc:`migration section <migration>`.
 
 **UNRELEASED**
 
+- Included job IDs in scheduler and executor log messages so adding, running,
+  and removing jobs with the same name can be tracked
+  (`#487 <https://github.com/agronholm/apscheduler/issues/487>`_; PR by @puzi12138)
 - Fixed ``AsyncIOScheduler`` permanently stopping the processing of jobs if
   ``_process_jobs()`` raised an exception, as the wakeup timer was then never rearmed
   (`#1132 <https://github.com/agronholm/apscheduler/pull/1132>`_; PR by @sundasnoreen-sr)

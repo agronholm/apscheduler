@@ -123,10 +123,15 @@ def run_job(job, jobstore_alias, run_times, logger_name):
                         EVENT_JOB_MISSED, job.id, jobstore_alias, run_time
                     )
                 )
-                logger.warning('Run time of job "%s" was missed by %s', job, difference)
+                logger.warning(
+                    'Run time of job "%s" (id: %s) was missed by %s',
+                    job,
+                    job.id,
+                    difference,
+                )
                 continue
 
-        logger.info('Running job "%s" (scheduled at %s)', job, run_time)
+        logger.info('Running job "%s" (id: %s, scheduled at %s)', job, job.id, run_time)
         try:
             retval = job.func(*job.args, **job.kwargs)
         except BaseException:
@@ -142,7 +147,7 @@ def run_job(job, jobstore_alias, run_times, logger_name):
                     traceback=formatted_tb,
                 )
             )
-            logger.exception('Job "%s" raised an exception', job)
+            logger.exception('Job "%s" (id: %s) raised an exception', job, job.id)
 
             # This is to prevent cyclic references that would lead to memory leaks
             traceback.clear_frames(tb)
@@ -153,7 +158,7 @@ def run_job(job, jobstore_alias, run_times, logger_name):
                     EVENT_JOB_EXECUTED, job.id, jobstore_alias, run_time, retval=retval
                 )
             )
-            logger.info('Job "%s" executed successfully', job)
+            logger.info('Job "%s" (id: %s) executed successfully', job, job.id)
 
     return events
 
@@ -173,10 +178,15 @@ async def run_coroutine_job(job, jobstore_alias, run_times, logger_name):
                         EVENT_JOB_MISSED, job.id, jobstore_alias, run_time
                     )
                 )
-                logger.warning('Run time of job "%s" was missed by %s', job, difference)
+                logger.warning(
+                    'Run time of job "%s" (id: %s) was missed by %s',
+                    job,
+                    job.id,
+                    difference,
+                )
                 continue
 
-        logger.info('Running job "%s" (scheduled at %s)', job, run_time)
+        logger.info('Running job "%s" (id: %s, scheduled at %s)', job, job.id, run_time)
         try:
             retval = await job.func(*job.args, **job.kwargs)
         except BaseException:
@@ -192,7 +202,7 @@ async def run_coroutine_job(job, jobstore_alias, run_times, logger_name):
                     traceback=formatted_tb,
                 )
             )
-            logger.exception('Job "%s" raised an exception', job)
+            logger.exception('Job "%s" (id: %s) raised an exception', job, job.id)
             traceback.clear_frames(tb)
         else:
             events.append(
@@ -200,6 +210,6 @@ async def run_coroutine_job(job, jobstore_alias, run_times, logger_name):
                     EVENT_JOB_EXECUTED, job.id, jobstore_alias, run_time, retval=retval
                 )
             )
-            logger.info('Job "%s" executed successfully', job)
+            logger.info('Job "%s" (id: %s) executed successfully', job, job.id)
 
     return events
