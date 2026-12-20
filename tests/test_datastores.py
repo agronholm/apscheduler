@@ -956,3 +956,23 @@ class TestRepr:
         async with AsyncMongoClient() as client:
             data_store = MongoDBDataStore(client)
             assert repr(data_store) == "MongoDBDataStore(host=[('localhost', 27017)])"
+
+
+def test_schedule_ordering_ties_break_by_id() -> None:
+    trigger = DateTrigger(datetime(2030, 1, 1, tzinfo=UTC))
+    schedules = [
+        Schedule(
+            id=schedule_id,
+            task_id="task",
+            trigger=trigger,
+            job_executor="default",
+            next_fire_time=next_fire_time,
+        )
+        for schedule_id, next_fire_time in [
+            ("b", trigger.run_time),
+            ("a", trigger.run_time),
+            ("d", None),
+            ("c", None),
+        ]
+    ]
+    assert [s.id for s in sorted(schedules)] == ["a", "b", "c", "d"]
