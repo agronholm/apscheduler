@@ -51,6 +51,8 @@ APScheduler, see the :doc:`migration section <migration>`.
   scheduler wake up past a deadline that had already passed and process schedules in a
   tight loop
   (`#1158 <https://github.com/agronholm/apscheduler/pull/1158>`_; PR by @feiiiiii5)
+- Fixed the running job count staying inconsistent when recovering jobs with expired
+  leases (`#1229 <https://github.com/agronholm/apscheduler/issues/1229>`_; PR by @rahul05ranjan)
 
 **4.0.0a6**
 
