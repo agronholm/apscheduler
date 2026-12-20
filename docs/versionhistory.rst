@@ -6,10 +6,6 @@ APScheduler, see the :doc:`migration section <migration>`.
 
 **UNRELEASED**
 
-- Fixed ``IntervalTrigger`` accepting a negative interval, which produced fire times
-  in the past and stopped the scheduler from running any jobs; a negative interval now
-  raises ``ValueError``
-  (`#1260 <https://github.com/agronholm/apscheduler/issues/1260>`_)
 - Fixed ``AsyncIOScheduler`` permanently stopping the processing of jobs if
   ``_process_jobs()`` raised an exception, as the wakeup timer was then never rearmed
   (`#1132 <https://github.com/agronholm/apscheduler/pull/1132>`_; PR by @sundasnoreen-sr)
@@ -47,6 +43,10 @@ APScheduler, see the :doc:`migration section <migration>`.
   was given, using the wrong date when the previous fire time was in a different time
   zone or had been moved past midnight by jitter, and defaulting ``start_date`` to the
   current date in the local time zone instead of the trigger's time zone
+- Fixed ``IntervalTrigger`` accepting a negative interval, which produced fire times
+  in the past and stopped the scheduler from running any jobs; a negative interval now
+  raises ``ValueError``
+  (`#1260 <https://github.com/agronholm/apscheduler/issues/1260>`_)
 
 **3.11.3**
 
