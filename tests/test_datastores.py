@@ -988,6 +988,4 @@ async def test_acquire_schedules_same_fire_time_ties_break_by_id(
     assert [schedule.id for schedule in second] == ["b"]
 
     # Exhausted schedules are never acquired
-    assert not await datastore.acquire_schedules(
-        "dummy-id3", timedelta(seconds=30), 1
-    )
+    assert not await datastore.acquire_schedules("dummy-id3", timedelta(seconds=30), 1)
