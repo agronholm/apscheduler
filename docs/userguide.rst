@@ -10,7 +10,7 @@ Installation
 The preferred installation method is by using
 `pip <http://pypi.python.org/pypi/pip/>`_::
 
-    $ python -m pip install --pre 'apscheduler>=4.0.0a1,<5'
+    $ python -m pip install --pre apscheduler
 
 This guide covers APScheduler 4. The plain ``pip install apscheduler`` command
 installs the current stable 3.x release; see the `3.x documentation
@@ -36,7 +36,7 @@ that you will have compatible versions of the dependent libraries going forward.
 You can install any number of these extras with APScheduler by providing them as a comma
 separated list inside the brackets, like this::
 
-    python -m pip install --pre 'apscheduler[asyncpg,sqlalchemy]>=4.0.0a1,<5'
+    python -m pip install --pre 'apscheduler[asyncpg,sqlalchemy]'
 
 Code examples
 =============
