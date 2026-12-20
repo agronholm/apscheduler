@@ -27,6 +27,24 @@ def test_invalid_interval(timezone):
     pytest.raises(TypeError, IntervalTrigger, "1-6", timezone=timezone)
 
 
+@pytest.mark.parametrize(
+    "kwargs",
+    [{"seconds": -5}, {"minutes": 1, "seconds": -90}, {"days": -1}],
+    ids=["negative-seconds", "negative-total", "negative-days"],
+)
+def test_negative_interval(timezone, kwargs):
+    with pytest.raises(ValueError, match="The time interval must be positive"):
+        IntervalTrigger(timezone=timezone, **kwargs)
+
+
+def test_negative_interval_unpickling(timezone):
+    trigger = IntervalTrigger(seconds=5, timezone=timezone)
+    state = trigger.__getstate__()
+    state["interval"] = timedelta(seconds=-5)
+    with pytest.raises(ValueError, match="The time interval must be positive"):
+        trigger.__setstate__(state)
+
+
 def test_start_end_times_string(timezone, monkeypatch):
     monkeypatch.setattr(
         "apscheduler.triggers.interval.get_localzone", Mock(return_value=timezone)
