@@ -6,11 +6,6 @@ APScheduler, see the :doc:`migration section <migration>`.
 
 **UNRELEASED**
 
-- Fixed the scheduler computing its next wakeup time with wall clock arithmetic and
-  comparisons during a repeated DST hour, which could make it retry a failing job store
-  without any delay (or an hour too late), or wake up too late when several in-memory
-  job stores had jobs scheduled within the repeated hour
-  (`#1242 <https://github.com/agronholm/apscheduler/pull/1242>`_; PR by @marco8154)
 - Fixed ``AsyncIOScheduler`` permanently stopping the processing of jobs if
   ``_process_jobs()`` raised an exception, as the wakeup timer was then never rearmed
   (`#1132 <https://github.com/agronholm/apscheduler/pull/1132>`_; PR by @sundasnoreen-sr)
@@ -48,6 +43,11 @@ APScheduler, see the :doc:`migration section <migration>`.
   was given, using the wrong date when the previous fire time was in a different time
   zone or had been moved past midnight by jitter, and defaulting ``start_date`` to the
   current date in the local time zone instead of the trigger's time zone
+- Fixed the scheduler computing its next wakeup time with wall clock arithmetic and
+  comparisons during a repeated DST hour, which could make it retry a failing job store
+  without any delay (or an hour too late), or wake up too late when several in-memory
+  job stores had jobs scheduled within the repeated hour
+  (`#1242 <https://github.com/agronholm/apscheduler/pull/1242>`_; PR by @marco8154)
 
 **3.11.3**
 
