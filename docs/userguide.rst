@@ -535,7 +535,7 @@ Here's an example::
     from apscheduler import current_job
 
     def my_task_function():
-        job_info = current_job.get().id
+        job_info = current_job.get()
         print(
             f"This is job {job_info.id} and was spawned from schedule "
             f"{job_info.schedule_id}"

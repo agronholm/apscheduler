@@ -220,6 +220,18 @@ class TestAsyncScheduler:
                 assert isinstance(event, TaskUpdated)
                 assert event.task_id == "mytask"
 
+    @pytest.mark.parametrize(
+        "metadata", [{1: "number", "1": "text"}, {"nested": [{1: "number"}]}]
+    )
+    async def test_configure_task_rejects_non_string_metadata_keys(
+        self, metadata: dict[Any, Any]
+    ) -> None:
+        async with AsyncScheduler() as scheduler:
+            with pytest.raises(ValueError, match=r"has a non-string key \(1\)"):
+                await scheduler.configure_task("mytask", metadata=metadata)
+
+            assert await scheduler.get_tasks() == []
+
     async def test_configure_task_from_task_object(self) -> None:
         # Passing a Task object must preserve its callable reference; otherwise
         # the task is stored with func=None and jobs fail to look up the
