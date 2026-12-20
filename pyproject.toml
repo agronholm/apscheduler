@@ -55,7 +55,7 @@ test = [
     "asyncpg >= 0.20; python_implementation == 'CPython' and python_version < '3.13'",
     "aiosqlite >= 0.19",
     "anyio[trio]",
-    "asyncmy >= 0.2.5; python_implementation == 'CPython'",
+    "asyncmy >= 0.3.0; python_implementation == 'CPython'",
     "coverage >= 7",
     "psycopg[binary]",
     "pymongo >= 4",
