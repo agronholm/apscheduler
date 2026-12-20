@@ -18,8 +18,6 @@ APScheduler, see the :doc:`migration section <migration>`.
 - Fixed ``IntervalTrigger`` returning a first fire time before ``start_date`` or
   ``now`` when they fall in different occurrences of a repeated DST hour
   (`#1188 <https://github.com/agronholm/apscheduler/pull/1188>`_; PR by @ADI238IND)
-- Fixed ``IntervalTrigger`` calculating the default first fire time in wall-clock
-  time instead of elapsed time across daylight saving transitions
 - Fixed ``CronTrigger`` returning the same instant twice when the previous fire time was
   a wall time inside a DST gap that equals the first wall time after it, as with a
   30-minute shift (America/Caracas in 2016, Australia/Lord_Howe)
@@ -45,6 +43,9 @@ APScheduler, see the :doc:`migration section <migration>`.
   was given, using the wrong date when the previous fire time was in a different time
   zone or had been moved past midnight by jitter, and defaulting ``start_date`` to the
   current date in the local time zone instead of the trigger's time zone
+- Fixed ``IntervalTrigger`` calculating the default first fire time in wall-clock
+  time instead of elapsed time across daylight saving transitions
+  (`#1226 <https://github.com/agronholm/apscheduler/pull/1226>`_; PR by @Daniel-Kim-Grata)
 
 **3.11.3**
 
