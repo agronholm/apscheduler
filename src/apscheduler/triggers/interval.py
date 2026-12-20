@@ -53,6 +53,9 @@ class IntervalTrigger(BaseTrigger):
             weeks=weeks, days=days, hours=hours, minutes=minutes, seconds=seconds
         )
         self.interval_length = self.interval.total_seconds()
+        if self.interval_length < 0:
+            raise ValueError("The time interval must be positive")
+
         if self.interval_length == 0:
             self.interval = timedelta(seconds=1)
             self.interval_length = 1
@@ -116,6 +119,9 @@ class IntervalTrigger(BaseTrigger):
         self.end_date = state["end_date"]
         self.interval = state["interval"]
         self.interval_length = self.interval.total_seconds()
+        if self.interval_length < 0:
+            raise ValueError("The time interval must be positive")
+
         self.jitter = state.get("jitter")
 
     def __str__(self):
