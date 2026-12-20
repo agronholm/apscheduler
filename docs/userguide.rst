@@ -36,7 +36,7 @@ that you will have compatible versions of the dependent libraries going forward.
 You can install any number of these extras with APScheduler by providing them as a comma
 separated list inside the brackets, like this::
 
-    python -m pip install --pre 'apscheduler[asyncpg,sqlalchemy]'
+    python -m pip install --pre 'apscheduler[psycopg,sqlalchemy]'
 
 Code examples
 =============
