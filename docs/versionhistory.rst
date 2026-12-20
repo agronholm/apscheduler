@@ -64,6 +64,10 @@ APScheduler, see the :doc:`migration section <migration>`.
   (`#1158 <https://github.com/agronholm/apscheduler/pull/1158>`_; PR by @feiiiiii5)
 - Fixed the ``metadata`` attribute in a task allowing non-string top-level keys
   (`#1255 <https://github.com/agronholm/apscheduler/pull/1255>`_ by @Bembaby)
+- Fixed the SQLAlchemy data store crashing with ``DeserializationError`` when a stored
+  schedule or job row cannot be deserialized; the row is now skipped with a
+  ``ScheduleDeserializationFailed``/``JobDeserializationFailed`` event instead
+  (`#1224 <https://github.com/agronholm/apscheduler/issues/1224>`_; PR by @rahul05ranjan)
 
 **4.0.0a6**
 
