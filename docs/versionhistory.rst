@@ -62,6 +62,8 @@ APScheduler, see the :doc:`migration section <migration>`.
   scheduler wake up past a deadline that had already passed and process schedules in a
   tight loop
   (`#1158 <https://github.com/agronholm/apscheduler/pull/1158>`_; PR by @feiiiiii5)
+- Fixed the ``metadata`` attribute in a task allowing non-string top-level keys
+  (`#1255 <https://github.com/agronholm/apscheduler/pull/1255>`_ by @Bembaby)
 
 **4.0.0a6**
 
