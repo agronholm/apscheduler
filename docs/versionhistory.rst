@@ -51,6 +51,10 @@ APScheduler, see the :doc:`migration section <migration>`.
   scheduler wake up past a deadline that had already passed and process schedules in a
   tight loop
   (`#1158 <https://github.com/agronholm/apscheduler/pull/1158>`_; PR by @feiiiiii5)
+- Fixed schedules with the same next fire time (or no next fire time) having no
+  deterministic order, so data stores could acquire them in different orders;
+  ties now break by schedule ID in every data store
+  (`#1258 <https://github.com/agronholm/apscheduler/pull/1258>`_; PR by @vinod-codes)
 
 **4.0.0a6**
 
