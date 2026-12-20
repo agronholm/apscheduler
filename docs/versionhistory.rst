@@ -6,6 +6,9 @@ APScheduler, see the :doc:`migration section <migration>`.
 
 **UNRELEASED**
 
+- Included job IDs in scheduler and executor log messages so adding, running,
+  and removing jobs with the same name can be tracked
+  (`#487 <https://github.com/agronholm/apscheduler/issues/487>`_; PR by @puzi12138)
 - Fixed ``AsyncIOScheduler`` permanently stopping the processing of jobs if
   ``_process_jobs()`` raised an exception, as the wakeup timer was then never rearmed
   (`#1132 <https://github.com/agronholm/apscheduler/pull/1132>`_; PR by @sundasnoreen-sr)
@@ -43,9 +46,6 @@ APScheduler, see the :doc:`migration section <migration>`.
   was given, using the wrong date when the previous fire time was in a different time
   zone or had been moved past midnight by jitter, and defaulting ``start_date`` to the
   current date in the local time zone instead of the trigger's time zone
-- Included job IDs in scheduler and executor log messages so adding, running,
-  and removing jobs with the same name can be tracked
-  (`#487 <https://github.com/agronholm/apscheduler/issues/487>`_; PR by @puzi12138)
 
 **3.11.3**
 
