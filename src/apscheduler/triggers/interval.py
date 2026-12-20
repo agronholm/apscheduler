@@ -53,6 +53,8 @@ class IntervalTrigger(BaseTrigger):
             weeks=weeks, days=days, hours=hours, minutes=minutes, seconds=seconds
         )
         self.interval_length = self.interval.total_seconds()
+        if self.interval_length < 0:
+            raise ValueError(f"The interval must not be negative (got {self.interval})")
         if self.interval_length == 0:
             self.interval = timedelta(seconds=1)
             self.interval_length = 1
