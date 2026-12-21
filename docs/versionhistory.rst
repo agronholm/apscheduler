@@ -4,7 +4,7 @@ Version history
 To find out how to migrate your application from a previous version of
 APScheduler, see the :doc:`migration section <migration>`.
 
-**UNRELEASED**
+**3.11.4**
 
 - Included job IDs in scheduler and executor log messages so adding, running,
   and removing jobs with the same name can be tracked
