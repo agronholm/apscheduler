@@ -20,7 +20,6 @@ It is APScheduler's equivalent to the UNIX "at" command.
 
 The ``run_date`` can be given either as a date/datetime object or text (in the
 `ISO 8601 <https://en.wikipedia.org/wiki/ISO_8601>`_ format).
-For example, ``2009-11-06T16:30:05.5Z`` means half a second after 16:30:05 UTC.
 
 
 Examples
