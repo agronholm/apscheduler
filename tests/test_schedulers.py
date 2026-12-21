@@ -1184,10 +1184,30 @@ class TestProcessJobs:
         now = datetime.fromtimestamp(now_timestamp, timezone)
         jobstore = MagicMock(BaseJobStore)
         jobstore.get_due_jobs.side_effect = RuntimeError("database unavailable")
-        jobstore.get_next_run_time.configure_mock(return_value=None)
         scheduler = DummyScheduler(jobstores={"default": jobstore}, timezone=timezone)
         freeze_time.set(now)
         assert scheduler._process_jobs() == scheduler.jobstore_retry_interval
+
+    def test_jobstore_retry_wakeup_time_compared_in_repeated_dst_hour(
+        self, freeze_time, timezone
+    ):
+        """
+        Tests that a job store's next run time and a failing job store's retry time are
+        compared as instants, not wall clock times, while the clocks are turned back.
+
+        """
+        working = MagicMock(BaseJobStore)
+        failing = MagicMock(BaseJobStore)
+        failing.get_due_jobs.side_effect = RuntimeError("database unavailable")
+        scheduler = DummyScheduler(
+            jobstores={"working": working, "failing": failing}, timezone=timezone
+        )
+        # 02:59:58 CEST, before the retry time of 02:00:05 CET
+        working.get_next_run_time.return_value = datetime.fromtimestamp(
+            1792889998, scheduler.timezone
+        )
+        freeze_time.set(datetime.fromtimestamp(1792889995, timezone))  # 02:59:55 CEST
+        assert scheduler._process_jobs() == 3
 
     def test_wait_time_in_repeated_dst_hour(self, freeze_time, timezone):
         """
@@ -1195,26 +1215,22 @@ class TestProcessJobs:
         comparing instants, not wall clock times, while the clocks are turned back.
 
         """
-        now = datetime.fromtimestamp(1792888200, timezone)  # 02:30 CEST
-        first_run_time = datetime.fromtimestamp(1792889100, timezone)  # 02:45 CEST
-        second_run_time = datetime.fromtimestamp(1792890900, timezone)  # 02:15 CET
-        jobstores = {
-            "first": MagicMock(BaseJobStore),
-            "second": MagicMock(BaseJobStore),
-        }
-        scheduler = DummyScheduler(jobstores=jobstores, timezone=timezone)
+        first = MagicMock(BaseJobStore)
+        second = MagicMock(BaseJobStore)
+        scheduler = DummyScheduler(
+            jobstores={"first": first, "second": second}, timezone=timezone
+        )
         # Job run times share the scheduler's time zone, as they do with in-memory
         # job stores
-        for jobstore, next_run_time in [
-            (jobstores["first"], first_run_time),
-            (jobstores["second"], second_run_time),
-        ]:
-            jobstore.get_due_jobs.configure_mock(return_value=[])
-            jobstore.get_next_run_time.configure_mock(
-                return_value=next_run_time.astimezone(scheduler.timezone)
-            )
-
-        freeze_time.set(now)
+        # 02:45 CEST
+        first.get_next_run_time.return_value = datetime.fromtimestamp(
+            1792889100, scheduler.timezone
+        )
+        # 02:15 CET
+        second.get_next_run_time.return_value = datetime.fromtimestamp(
+            1792890900, scheduler.timezone
+        )
+        freeze_time.set(datetime.fromtimestamp(1792888200, timezone))  # 02:30 CEST
         assert scheduler._process_jobs() == 900
 
 
