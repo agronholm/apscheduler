@@ -996,6 +996,32 @@ Jobstore other:
     def test_process_jobs_empty(self, scheduler):
         assert scheduler._process_jobs() is None
 
+    def test_log_job_ids(self, scheduler, freeze_time, caplog):
+        scheduler.add_executor(DebugExecutor())
+        caplog.set_level(logging.INFO, logger="apscheduler")
+        first = scheduler.add_job(str, id="first")
+        scheduler.start()
+        second = scheduler.add_job(str, name="str")
+        scheduler._process_jobs()
+
+        assert any(
+            message.startswith('Adding job "str" (id: first) tentatively')
+            for message in caplog.messages
+        )
+        for job in (first, second):
+            assert (
+                f'Added job "str" (id: {job.id}) to job store "default"'
+                in caplog.messages
+            )
+            assert any(
+                message.startswith(f'Running job "{job}" (id: {job.id}, scheduled at ')
+                for message in caplog.messages
+            )
+            assert (
+                f'Job "{job}" (id: {job.id}) executed successfully' in caplog.messages
+            )
+            assert f"Removed job {job.id}" in caplog.messages
+
     def test_job_submitted_event(self, scheduler, freeze_time):
         events = []
         scheduler.add_job(lambda: None, run_date=freeze_time.get())
@@ -1074,8 +1100,8 @@ class TestProcessJobs:
         assert len(caplog.records) == 1
         assert (
             caplog.records[0].message
-            == 'Executor lookup ("default") failed for job "job 999" -- removing it from the job '
-            "store"
+            == 'Executor lookup ("default") failed for job "job 999" (id: 999) -- '
+            "removing it from the job store"
         )
 
     def test_max_instances_reached(self, scheduler, job, jobstore, executor, caplog):
@@ -1087,7 +1113,8 @@ class TestProcessJobs:
         assert len(caplog.records) == 1
         assert (
             caplog.records[0].message
-            == 'Execution of job "job 999" skipped: maximum number of running instances reached (1)'
+            == 'Execution of job "job 999" (id: 999) skipped: maximum number of '
+            "running instances reached (1)"
         )
 
     def test_executor_error(self, scheduler, jobstore, executor, caplog):
@@ -1099,7 +1126,7 @@ class TestProcessJobs:
         assert len(caplog.records) == 1
         assert "test message" in caplog.records[0].exc_text
         assert (
-            'Error submitting job "job 999" to executor "default"'
+            'Error submitting job "job 999" (id: 999) to executor "default"'
             in caplog.records[0].message
         )
 
