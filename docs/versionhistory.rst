@@ -56,6 +56,10 @@ APScheduler, see the :doc:`migration section <migration>`.
 - Fixed ``IntervalTrigger`` sometimes skipping a fire time when the first check
   landed exactly on a fractional interval boundary
   (`#1244 <https://github.com/agronholm/apscheduler/issues/1244>`_; PR by @ADI238IND)
+- Fixed date strings with fewer than six fractional digits being parsed as a count
+  of microseconds instead of a fraction of a second (for example, ``.5`` was parsed
+  as 5 microseconds instead of half a second)
+  (`#1250 <https://github.com/agronholm/apscheduler/pull/1250>`_; PR by @Chorispora)
 
 **3.11.3**
 
