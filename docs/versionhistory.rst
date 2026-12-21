@@ -53,6 +53,9 @@ APScheduler, see the :doc:`migration section <migration>`.
 - Fixed ``IntervalTrigger`` calculating the default first fire time in wall-clock
   time instead of elapsed time across daylight saving transitions
   (`#1226 <https://github.com/agronholm/apscheduler/pull/1226>`_; PR by @Daniel-Kim-Grata)
+- Fixed ``IntervalTrigger`` sometimes skipping a fire time when the first check
+  landed exactly on a fractional interval boundary
+  (`#1244 <https://github.com/agronholm/apscheduler/issues/1244>`_; PR by @ADI238IND)
 
 **3.11.3**
 
