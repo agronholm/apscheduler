@@ -67,6 +67,10 @@ APScheduler, see the :doc:`migration section <migration>`.
 - Fixed ``SQLAlchemyDataStore`` retaining the previous schedule's lease on replacement,
   which allowed a late release to overwrite the replacement's trigger and fire times
   (`#1247 <https://github.com/agronholm/apscheduler/issues/1247>`_; PR by @reddygopalkrishna)
+- Fixed schedules with the same next fire time (or no next fire time) having no
+  deterministic order, so data stores could acquire them in different orders;
+  ties now break by schedule ID in every data store
+  (`#1258 <https://github.com/agronholm/apscheduler/pull/1258>`_; PR by @vinod-codes)
 
 **4.0.0a6**
 
