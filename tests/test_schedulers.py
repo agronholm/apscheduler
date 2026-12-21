@@ -996,6 +996,32 @@ Jobstore other:
     def test_process_jobs_empty(self, scheduler):
         assert scheduler._process_jobs() is None
 
+    def test_log_job_ids(self, scheduler, freeze_time, caplog):
+        scheduler.add_executor(DebugExecutor())
+        caplog.set_level(logging.INFO, logger="apscheduler")
+        first = scheduler.add_job(str, id="first")
+        scheduler.start()
+        second = scheduler.add_job(str, name="str")
+        scheduler._process_jobs()
+
+        assert any(
+            message.startswith('Adding job "str" (id: first) tentatively')
+            for message in caplog.messages
+        )
+        for job in (first, second):
+            assert (
+                f'Added job "str" (id: {job.id}) to job store "default"'
+                in caplog.messages
+            )
+            assert any(
+                message.startswith(f'Running job "{job}" (id: {job.id}, scheduled at ')
+                for message in caplog.messages
+            )
+            assert (
+                f'Job "{job}" (id: {job.id}) executed successfully' in caplog.messages
+            )
+            assert f"Removed job {job.id}" in caplog.messages
+
     def test_job_submitted_event(self, scheduler, freeze_time):
         events = []
         scheduler.add_job(lambda: None, run_date=freeze_time.get())
@@ -1074,8 +1100,8 @@ class TestProcessJobs:
         assert len(caplog.records) == 1
         assert (
             caplog.records[0].message
-            == 'Executor lookup ("default") failed for job "job 999" -- removing it from the job '
-            "store"
+            == 'Executor lookup ("default") failed for job "job 999" (id: 999) -- '
+            "removing it from the job store"
         )
 
     def test_max_instances_reached(self, scheduler, job, jobstore, executor, caplog):
@@ -1087,7 +1113,8 @@ class TestProcessJobs:
         assert len(caplog.records) == 1
         assert (
             caplog.records[0].message
-            == 'Execution of job "job 999" skipped: maximum number of running instances reached (1)'
+            == 'Execution of job "job 999" (id: 999) skipped: maximum number of '
+            "running instances reached (1)"
         )
 
     def test_executor_error(self, scheduler, jobstore, executor, caplog):
@@ -1099,7 +1126,7 @@ class TestProcessJobs:
         assert len(caplog.records) == 1
         assert "test message" in caplog.records[0].exc_text
         assert (
-            'Error submitting job "job 999" to executor "default"'
+            'Error submitting job "job 999" (id: 999) to executor "default"'
             in caplog.records[0].message
         )
 
@@ -1158,8 +1185,78 @@ class TestProcessJobs:
         jobstore = MagicMock(BaseJobStore)
         jobstore.get_next_run_time.configure_mock(return_value=next_run_time)
         scheduler = DummyScheduler(jobstores={"default": jobstore}, timezone=timezone)
+        scheduler.start()
+        try:
+            freeze_time.set(now)
+            assert scheduler._process_jobs() == 1
+        finally:
+            scheduler.shutdown()
+
+    def test_jobstore_retry_wait_time_in_repeated_dst_hour(self, freeze_time, timezone):
+        """
+        Tests that a failing job store is retried after ``jobstore_retry_interval``
+        seconds of elapsed time while the clocks are turned back.
+
+        Adding the retry interval to the wall clock time used to lose the DST fold,
+        so the retry was scheduled an hour too early, making the scheduler retry the
+        failing job store without any delay.
+
+        """
+        # 2026-10-25 02:30:00 CET (fold=1) in Europe/Berlin
+        now = datetime.fromtimestamp(1792891800, timezone)
+        jobstore = MagicMock(BaseJobStore)
+        jobstore.get_due_jobs.side_effect = RuntimeError("database unavailable")
+        scheduler = DummyScheduler(jobstores={"default": jobstore}, timezone=timezone)
+        scheduler.start()
         freeze_time.set(now)
-        assert scheduler._process_jobs() == 1
+        assert scheduler._process_jobs() == scheduler.jobstore_retry_interval
+
+    def test_jobstore_retry_wakeup_time_compared_in_repeated_dst_hour(
+        self, freeze_time, timezone
+    ):
+        """
+        Tests that a job store's next run time and a failing job store's retry time are
+        compared as instants, not wall clock times, while the clocks are turned back.
+
+        """
+        working = MagicMock(BaseJobStore)
+        failing = MagicMock(BaseJobStore)
+        failing.get_due_jobs.side_effect = RuntimeError("database unavailable")
+        scheduler = DummyScheduler(
+            jobstores={"working": working, "failing": failing}, timezone=timezone
+        )
+        scheduler.start()
+        # 02:59:58 CEST, before the retry time of 02:00:05 CET
+        working.get_next_run_time.return_value = datetime.fromtimestamp(
+            1792889998, scheduler.timezone
+        )
+        freeze_time.set(datetime.fromtimestamp(1792889995, timezone))  # 02:59:55 CEST
+        assert scheduler._process_jobs() == 3
+
+    def test_wait_time_in_repeated_dst_hour(self, freeze_time, timezone):
+        """
+        Tests that the earliest next run time among the job stores is picked by
+        comparing instants, not wall clock times, while the clocks are turned back.
+
+        """
+        first = MagicMock(BaseJobStore)
+        second = MagicMock(BaseJobStore)
+        scheduler = DummyScheduler(
+            jobstores={"first": first, "second": second}, timezone=timezone
+        )
+        scheduler.start()
+        # Job run times share the scheduler's time zone, as they do with in-memory
+        # job stores
+        # 02:45 CEST
+        first.get_next_run_time.return_value = datetime.fromtimestamp(
+            1792889100, scheduler.timezone
+        )
+        # 02:15 CET
+        second.get_next_run_time.return_value = datetime.fromtimestamp(
+            1792890900, scheduler.timezone
+        )
+        freeze_time.set(datetime.fromtimestamp(1792888200, timezone))  # 02:30 CEST
+        assert scheduler._process_jobs() == 900
 
 
 class SchedulerImplementationTestBase:
@@ -1276,6 +1373,23 @@ class TestAsyncIOScheduler(SchedulerImplementationTestBase):
         event_loop.call_soon_threadsafe(event_loop.stop)
         thread.join()
         event_loop.close()
+
+    def test_queued_wakeup_after_shutdown(self, scheduler):
+        """Tests that a wakeup queued behind shutdown does not run any jobs."""
+
+        async def run():
+            jobstore = MemoryJobStore()
+            jobstore.shutdown = MagicMock()  # emulate a persistent job store
+            scheduler.add_jobstore(jobstore)
+            scheduler.start()
+            await asyncio.sleep(0)
+            scheduler.shutdown()
+            scheduler.add_job(calls.append, args=[1])  # queues a wakeup behind shutdown
+            await asyncio.sleep(0)
+
+        calls = []
+        asyncio.run(run())
+        assert not calls
 
     def test_wakeup_rearms_timer_on_error(self, scheduler, caplog):
         """

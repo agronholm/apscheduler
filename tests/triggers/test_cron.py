@@ -126,6 +126,43 @@ def test_previous_fire_time_3(timezone):
     assert trigger.get_next_fire_time(previous_fire_time, now) == correct_next_date
 
 
+@pytest.mark.parametrize(
+    "zone, expr, previous_fire_time, correct_next_date",
+    [
+        # At 02:30 -04:30 the clocks moved to 03:00 -04:00: the same instant
+        (
+            "America/Caracas",
+            "*/15 * * * *",
+            datetime(2016, 5, 1, 2, 30),
+            datetime(2016, 5, 1, 3, 15),
+        ),
+        # At 02:00 +10:30 the clocks moved to 02:30 +11:00: the same instant
+        (
+            "Australia/Lord_Howe",
+            "*/5 2 * * *",
+            datetime(2021, 10, 3, 2),
+            datetime(2021, 10, 3, 2, 35),
+        ),
+    ],
+    ids=["caracas", "lord_howe"],
+)
+def test_previous_fire_time_at_dst_gap(
+    zone, expr, previous_fire_time, correct_next_date
+):
+    """
+    The next fire time is a later instant than the previous one, even when the previous one is a
+    wall time inside the DST gap that is the same instant as the wall time after the gap.
+
+    This only happens when ``now`` equals ``previous_fire_time``, hence the same value for both.
+    """
+    timezone = ZoneInfo(zone)
+    trigger = CronTrigger.from_crontab(expr, timezone=timezone)
+    previous_fire_time = previous_fire_time.replace(tzinfo=timezone)
+    next_fire_time = trigger.get_next_fire_time(previous_fire_time, previous_fire_time)
+    assert str(next_fire_time) == str(correct_next_date.replace(tzinfo=timezone))
+    assert next_fire_time.timestamp() > previous_fire_time.timestamp()
+
+
 def test_cron_weekday_overlap(timezone):
     trigger = CronTrigger(
         year=2009, month=1, day="6-10", day_of_week="2-4", timezone=timezone
@@ -250,6 +287,35 @@ def test_end_date(timezone):
     assert trigger.get_next_fire_time(None, start_date) is None
 
 
+@pytest.mark.parametrize(
+    "now, end_date, expected",
+    [
+        (
+            datetime(2026, 10, 25, 2, 30, fold=1),
+            datetime(2026, 10, 25, 2, 30),
+            None,
+        ),
+        (
+            datetime(2026, 10, 25, 2, 45),
+            datetime(2026, 10, 25, 2, 15, fold=1),
+            "2026-10-25T02:45:00+02:00",
+        ),
+    ],
+    ids=["after-end-date", "before-end-date"],
+)
+def test_end_date_dst_fold(now, end_date, expected):
+    timezone = ZoneInfo("Europe/Zagreb")
+    now = now.replace(tzinfo=timezone)
+    end_date = end_date.replace(tzinfo=timezone)
+    trigger = CronTrigger(
+        hour=2, minute=now.minute, end_date=end_date, timezone=timezone
+    )
+
+    next_fire_time = trigger.get_next_fire_time(None, now)
+
+    assert (next_fire_time and next_fire_time.isoformat()) == expected
+
+
 def test_different_tz(timezone):
     alter_tz = pytz.FixedOffset(-600)
     trigger = CronTrigger(year=2009, week=15, day_of_week=2, timezone=timezone)
@@ -323,7 +389,7 @@ def test_dst_change(
     comparison which would test for equality in the UTC timezone.
 
     """
-    timezone = ZoneInfo("US/Eastern")
+    timezone = ZoneInfo("America/New_York")
     trigger = CronTrigger(timezone=timezone, **trigger_args)
     start_date = start_date.replace(tzinfo=timezone, fold=start_date_fold)
     correct_next_date = correct_next_date.replace(
@@ -440,7 +506,7 @@ def test_jitter_with_timezone(timezone):
     ],
 )
 def test_jitter_dst_change(trigger_args, start_date, fold, correct_next_date):
-    timezone = ZoneInfo("US/Eastern")
+    timezone = ZoneInfo("America/New_York")
     trigger = CronTrigger(timezone=timezone, jitter=5, **trigger_args)
     start_date = start_date.replace(tzinfo=timezone)
     correct_next_date = correct_next_date.replace(tzinfo=timezone)
@@ -448,6 +514,34 @@ def test_jitter_dst_change(trigger_args, start_date, fold, correct_next_date):
     for _ in range(0, 100):
         next_fire_time = trigger.get_next_fire_time(None, start_date)
         assert abs(next_fire_time - correct_next_date) <= timedelta(seconds=5)
+
+
+def test_jitter_advances_past_dst_fold(monkeypatch):
+    timezone = ZoneInfo("Europe/Zagreb")
+    trigger = CronTrigger(hour=2, minute=0, jitter=3600, timezone=timezone)
+    monkeypatch.setattr(
+        "apscheduler.triggers.base.random.uniform", Mock(return_value=1800)
+    )
+    previous_fire_time = datetime(2026, 10, 25, 2, 8, tzinfo=timezone)
+    now = datetime(2026, 10, 26, 11, tzinfo=timezone)
+
+    next_fire_time = trigger.get_next_fire_time(previous_fire_time, now)
+    assert next_fire_time.isoformat() == "2026-10-25T02:30:00+01:00"
+
+    next_fire_time = trigger.get_next_fire_time(next_fire_time, now)
+    assert next_fire_time.isoformat() == "2026-10-26T02:30:00+01:00"
+
+
+def test_jitter_dst_gap(monkeypatch):
+    timezone = ZoneInfo("Europe/Zagreb")
+    trigger = CronTrigger(hour=1, minute=45, jitter=3600, timezone=timezone)
+    monkeypatch.setattr(
+        "apscheduler.triggers.base.random.uniform", Mock(return_value=1800)
+    )
+    now = datetime(2026, 3, 29, tzinfo=timezone)
+
+    next_fire_time = trigger.get_next_fire_time(None, now)
+    assert next_fire_time.isoformat() == "2026-03-29T03:15:00+02:00"
 
 
 def test_jitter_with_end_date(timezone):
@@ -519,3 +613,75 @@ def test_invalid_ranges(values, expected):
 def test_from_crontab(expr, expected_repr, timezone):
     trigger = CronTrigger.from_crontab(expr, timezone)
     assert repr(trigger) == expected_repr
+
+
+@pytest.mark.parametrize(
+    "zone, trigger_args, now, expected",
+    [
+        (
+            "Europe/Berlin",
+            {"hour": 0},
+            datetime(2026, 3, 29, 0, 0, 1),
+            "2026-03-30T00:00:00+02:00",
+        ),
+        (
+            "America/New_York",
+            {"hour": 0, "minute": 30},
+            datetime(2026, 3, 8, 0, 30, 1),
+            "2026-03-09T00:30:00-04:00",
+        ),
+        (
+            "Europe/Berlin",
+            {"day": 1},
+            datetime(2026, 3, 20, 12),
+            "2026-04-01T00:00:00+02:00",
+        ),
+        (
+            "Australia/Sydney",
+            {"month": 1, "day": 1},
+            datetime(2026, 8, 15),
+            "2027-01-01T00:00:00+11:00",
+        ),
+    ],
+    ids=["day", "day-minute", "month", "year"],
+)
+def test_increment_across_dst_gap(zone, trigger_args, now, expected):
+    """
+    Incrementing a field across a forward DST shift must not overshoot the target wall time
+    and thus skip it.
+
+    """
+    timezone = ZoneInfo(zone)
+    trigger = CronTrigger(timezone=timezone, **trigger_args)
+    next_fire_time = trigger.get_next_fire_time(None, now.replace(tzinfo=timezone))
+    assert next_fire_time.isoformat() == expected
+
+
+@pytest.mark.parametrize(
+    "zone, trigger_args, now, expected",
+    [
+        (
+            "Europe/Berlin",
+            {"hour": 2, "minute": 30},
+            datetime(2026, 3, 28, 12),
+            "2026-03-29T03:30:00+02:00",
+        ),
+        (
+            "Africa/Cairo",
+            {"hour": 0, "minute": 15},
+            datetime(2023, 4, 27, 12),
+            "2023-04-28T01:15:00+03:00",
+        ),
+    ],
+    ids=["field-set", "field-incremented"],
+)
+def test_wall_time_in_dst_gap(zone, trigger_args, now, expected):
+    """
+    A wall time inside a DST gap fires at the same instant regardless of how the trigger
+    arrived at that day, and is returned as an existing wall time.
+
+    """
+    timezone = ZoneInfo(zone)
+    trigger = CronTrigger(timezone=timezone, **trigger_args)
+    next_fire_time = trigger.get_next_fire_time(None, now.replace(tzinfo=timezone))
+    assert next_fire_time.isoformat() == expected

@@ -45,6 +45,7 @@ from apscheduler.util import (
     asbool,
     asint,
     astimezone,
+    datetime_utc_add,
     maybe_ref,
     obj_to_ref,
     ref_to_obj,
@@ -508,8 +509,10 @@ class BaseScheduler(metaclass=ABCMeta):
             if self.state == STATE_STOPPED:
                 self._pending_jobs.append((job, jobstore, replace_existing))
                 self._logger.info(
-                    "Adding job tentatively -- it will be properly scheduled when "
-                    "the scheduler starts"
+                    'Adding job "%s" (id: %s) tentatively -- it will be properly '
+                    "scheduled when the scheduler starts",
+                    job.name,
+                    job.id,
                 )
             else:
                 self._real_add_job(job, jobstore, replace_existing)
@@ -1149,7 +1152,12 @@ class BaseScheduler(metaclass=ABCMeta):
         event = JobEvent(EVENT_JOB_ADDED, job.id, jobstore_alias)
         self._dispatch_event(event)
 
-        self._logger.info('Added job "%s" to job store "%s"', job.name, jobstore_alias)
+        self._logger.info(
+            'Added job "%s" (id: %s) to job store "%s"',
+            job.name,
+            job.id,
+            jobstore_alias,
+        )
 
         # Notify the scheduler about the new job
         if self.state == STATE_RUNNING:
@@ -1219,6 +1227,10 @@ class BaseScheduler(metaclass=ABCMeta):
         # Publish accepted submissions even if subsequent job store work fails.
         # ExitStack runs after the job store lock has been released.
         with ExitStack() as stack, self._jobstores_lock:
+            # A queued wakeup can run after the scheduler has shut down.
+            if self.state == STATE_STOPPED:
+                return None
+
             stack.callback(self._dispatch_job_events, events, pending_keys)
             for jobstore_alias, jobstore in self._jobstores.items():
                 try:
@@ -1230,10 +1242,13 @@ class BaseScheduler(metaclass=ABCMeta):
                         jobstore_alias,
                         e,
                     )
-                    retry_wakeup_time = now + timedelta(
-                        seconds=self.jobstore_retry_interval
+                    retry_wakeup_time = datetime_utc_add(
+                        now, timedelta(seconds=self.jobstore_retry_interval)
                     )
-                    if not next_wakeup_time or next_wakeup_time > retry_wakeup_time:
+                    if (
+                        not next_wakeup_time
+                        or next_wakeup_time.timestamp() > retry_wakeup_time.timestamp()
+                    ):
                         next_wakeup_time = retry_wakeup_time
 
                     continue
@@ -1244,10 +1259,11 @@ class BaseScheduler(metaclass=ABCMeta):
                         executor = self._lookup_executor(job.executor)
                     except BaseException:
                         self._logger.error(
-                            'Executor lookup ("%s") failed for job "%s" -- removing it from the '
-                            "job store",
+                            'Executor lookup ("%s") failed for job "%s" (id: %s) -- '
+                            "removing it from the job store",
                             job.executor,
                             job,
+                            job.id,
                         )
                         self.remove_job(job.id, jobstore_alias)
                         continue
@@ -1276,9 +1292,10 @@ class BaseScheduler(metaclass=ABCMeta):
                             executor.submit_job(job, run_times)
                         except MaxInstancesReachedError:
                             self._logger.warning(
-                                'Execution of job "%s" skipped: maximum number of running '
-                                "instances reached (%d)",
+                                'Execution of job "%s" (id: %s) skipped: maximum number '
+                                "of running instances reached (%d)",
                                 job,
+                                job.id,
                                 job.max_instances,
                             )
                             event = JobSubmissionEvent(
@@ -1290,8 +1307,9 @@ class BaseScheduler(metaclass=ABCMeta):
                             events.append(event)
                         except BaseException:
                             self._logger.exception(
-                                'Error submitting job "%s" to executor "%s"',
+                                'Error submitting job "%s" (id: %s) to executor "%s"',
                                 job,
+                                job.id,
                                 job.executor,
                             )
                         else:
@@ -1316,7 +1334,7 @@ class BaseScheduler(metaclass=ABCMeta):
                 jobstore_next_run_time = jobstore.get_next_run_time()
                 if jobstore_next_run_time and (
                     next_wakeup_time is None
-                    or jobstore_next_run_time < next_wakeup_time
+                    or jobstore_next_run_time.timestamp() < next_wakeup_time.timestamp()
                 ):
                     next_wakeup_time = jobstore_next_run_time.astimezone(self.timezone)
 

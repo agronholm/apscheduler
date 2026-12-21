@@ -192,8 +192,14 @@ class CronTrigger(BaseTrigger):
                     values[field.name] = value + 1
                     i += 1
 
+        # Elapsed time repeats the hour of a backward DST shift but overshoots a forward one
         difference = datetime(**values) - dateval.replace(tzinfo=None)
-        dateval = datetime_utc_add(dateval, difference)
+        elapsed = datetime_utc_add(dateval, difference)
+        target = datetime(**values, tzinfo=self.timezone)
+        if target.astimezone(UTC) <= dateval.astimezone(UTC):
+            target = target.replace(fold=1)
+
+        dateval = min(target, elapsed, key=lambda dateval: dateval.astimezone(UTC))
         return dateval, fieldnum
 
     def _set_field_value(self, dateval, fieldnum, new_value):
@@ -217,7 +223,9 @@ class CronTrigger(BaseTrigger):
                     previous_fire_time, timedelta(microseconds=1)
                 ).astimezone(UTC),
             ).astimezone(self.timezone)
-            if start_date == previous_fire_time:
+            # Compare instants: datetimes sharing a tzinfo compare by wall time, and a wall time in
+            # a DST gap can be the same instant as the wall time after it
+            if start_date.astimezone(UTC) == previous_fire_time.astimezone(UTC):
                 start_date = datetime_utc_add(start_date, timedelta(microseconds=1))
         else:
             start_date = (
@@ -254,12 +262,24 @@ class CronTrigger(BaseTrigger):
                 fieldnum += 1
 
             # Return if the date has rolled past the end date
-            if self.end_date and next_date > self.end_date:
+            if self.end_date and next_date.astimezone(UTC) > self.end_date.astimezone(
+                UTC
+            ):
                 return None
 
         if fieldnum >= 0:
+            # Turn a wall time inside a DST gap into the existing wall time of the same instant
+            next_date = next_date.astimezone(UTC).astimezone(self.timezone)
             next_date = self._apply_jitter(next_date, self.jitter, now)
-            return min(next_date, self.end_date) if self.end_date else next_date
+            return (
+                min(
+                    next_date,
+                    self.end_date,
+                    key=lambda dateval: dateval.astimezone(UTC),
+                )
+                if self.end_date
+                else next_date
+            )
 
     def __getstate__(self):
         return {

@@ -4,11 +4,17 @@ Version history
 To find out how to migrate your application from a previous version of
 APScheduler, see the :doc:`migration section <migration>`.
 
-**UNRELEASED**
+**Unreleased**
 
 - Fixed job completion events reaching listeners before their corresponding submission
   event, including jobs that finish synchronously during submission
   (`#445 <https://github.com/agronholm/apscheduler/issues/445>`_; PR by @edsonsims)
+
+**3.11.4**
+
+- Included job IDs in scheduler and executor log messages so adding, running,
+  and removing jobs with the same name can be tracked
+  (`#487 <https://github.com/agronholm/apscheduler/issues/487>`_; PR by @puzi12138)
 - Fixed ``AsyncIOScheduler`` permanently stopping the processing of jobs if
   ``_process_jobs()`` raised an exception, as the wakeup timer was then never rearmed
   (`#1132 <https://github.com/agronholm/apscheduler/pull/1132>`_; PR by @sundasnoreen-sr)
@@ -16,6 +22,59 @@ APScheduler, see the :doc:`migration section <migration>`.
 - Fixed ``CalendarIntervalTrigger`` skipping valid dates after a forward DST shift
   that crosses midnight (backported from
   `#1138 <https://github.com/agronholm/apscheduler/pull/1138>`_, by @Yukibei)
+- Fixed ``ZooKeeperJobStore`` returning jobs with identical next run times in a
+  nondeterministic order when they were created within the same millisecond
+- Fixed ``IntervalTrigger`` returning a first fire time before ``start_date`` or
+  ``now`` when they fall in different occurrences of a repeated DST hour
+  (`#1188 <https://github.com/agronholm/apscheduler/pull/1188>`_; PR by @ADI238IND)
+- Fixed ``CronTrigger`` returning the same instant twice when the previous fire time was
+  a wall time inside a DST gap that equals the first wall time after it, as with a
+  30-minute shift (America/Caracas in 2016, Australia/Lord_Howe)
+  (`#1200 <https://github.com/agronholm/apscheduler/issues/1200>`_; PR by @kushaldave002)
+- Fixed trigger jitter being applied as wall-clock time instead of elapsed time, which
+  could move fire times backwards during a DST fall-back transition (making
+  ``CronTrigger`` jobs loop indefinitely) or onto non-existent times during a
+  spring-forward transition
+  (`#1183 <https://github.com/agronholm/apscheduler/issues/1183>`_; PR by @Vmnebula)
+- Fixed ``CronTrigger`` comparing ``end_date`` by wall time during a repeated DST hour,
+  which could return expired fire times, reject eligible ones or unnecessarily cap jitter
+  (`#1207 <https://github.com/agronholm/apscheduler/issues/1207>`_; PR by @Vmnebula)
+- Fixed ``CronTrigger`` skipping a fire time when moving to the next day, month or year
+  crossed a forward DST shift (for example, a daily job at midnight skipping the day
+  after the shift)
+- Fixed ``CronTrigger`` skipping a day when it arrived at a wall time inside a DST gap
+  by incrementing a field (as with midnight shifts, like in Africa/Cairo), and returning
+  non-existent wall times when a field was set to such a time
+- Fixed ``AndTrigger`` and ``OrTrigger`` comparing fire times by wall time during a
+  repeated DST hour, which could make ``OrTrigger`` skip a fire time and ``AndTrigger``
+  hang or return a time an hour too early
+- Fixed ``CalendarIntervalTrigger`` returning past fire times when no previous fire time
+  was given, using the wrong date when the previous fire time was in a different time
+  zone or had been moved past midnight by jitter, and defaulting ``start_date`` to the
+  current date in the local time zone instead of the trigger's time zone
+- Fixed ``IntervalTrigger`` accepting a negative interval, which produced fire times
+  in the past and stopped the scheduler from running any jobs; a negative interval now
+  raises ``ValueError``
+  (`#1260 <https://github.com/agronholm/apscheduler/issues/1260>`_)
+- Fixed ``IntervalTrigger`` calculating the default first fire time in wall-clock
+  time instead of elapsed time across daylight saving transitions
+  (`#1226 <https://github.com/agronholm/apscheduler/pull/1226>`_; PR by @Daniel-Kim-Grata)
+- Fixed ``IntervalTrigger`` sometimes skipping a fire time when the first check
+  landed exactly on a fractional interval boundary
+  (`#1244 <https://github.com/agronholm/apscheduler/issues/1244>`_; PR by @ADI238IND)
+- Fixed date strings with fewer than six fractional digits being parsed as a count
+  of microseconds instead of a fraction of a second (for example, ``.5`` was parsed
+  as 5 microseconds instead of half a second)
+  (`#1250 <https://github.com/agronholm/apscheduler/pull/1250>`_; PR by @Chorispora)
+- Fixed the scheduler computing its next wakeup time with wall clock arithmetic and
+  comparisons during a repeated DST hour, which could make it retry a failing job store
+  without any delay (or an hour too late), or wake up too late when several in-memory
+  job stores had jobs scheduled within the repeated hour
+  (`#1242 <https://github.com/agronholm/apscheduler/pull/1242>`_; PR by @marco8154)
+- Fixed ``AsyncIOScheduler``, ``TornadoScheduler`` and ``TwistedScheduler`` running
+  due jobs and trying to rearm the wakeup timer when a wakeup was queued behind
+  ``shutdown()``
+  (`#1256 <https://github.com/agronholm/apscheduler/pull/1256>`_; PR by @Daniel-Kim-Grata)
 
 **3.11.3**
 

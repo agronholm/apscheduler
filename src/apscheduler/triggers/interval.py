@@ -1,6 +1,5 @@
 import random
-from datetime import datetime, timedelta
-from math import ceil
+from datetime import datetime, timedelta, timezone
 
 from tzlocal import get_localzone
 
@@ -9,6 +8,7 @@ from apscheduler.util import (
     astimezone,
     convert_to_datetime,
     datetime_repr,
+    datetime_utc_add,
 )
 
 
@@ -53,6 +53,9 @@ class IntervalTrigger(BaseTrigger):
             weeks=weeks, days=days, hours=hours, minutes=minutes, seconds=seconds
         )
         self.interval_length = self.interval.total_seconds()
+        if self.interval_length < 0:
+            raise ValueError(f"The interval must not be negative (got {self.interval})")
+
         if self.interval_length == 0:
             self.interval = timedelta(seconds=1)
             self.interval_length = 1
@@ -66,7 +69,9 @@ class IntervalTrigger(BaseTrigger):
         else:
             self.timezone = get_localzone()
 
-        start_date = start_date or (datetime.now(self.timezone) + self.interval)
+        start_date = start_date or datetime_utc_add(
+            datetime.now(self.timezone), self.interval
+        )
         self.start_date = convert_to_datetime(start_date, self.timezone, "start_date")
         self.end_date = convert_to_datetime(end_date, self.timezone, "end_date")
 
@@ -75,14 +80,16 @@ class IntervalTrigger(BaseTrigger):
     def get_next_fire_time(self, previous_fire_time, now):
         if previous_fire_time:
             next_fire_time = previous_fire_time.timestamp() + self.interval_length
-        elif self.start_date > now:
+        elif self.start_date.timestamp() > now.timestamp():
             next_fire_time = self.start_date.timestamp()
         else:
-            timediff = now.timestamp() - self.start_date.timestamp()
-            next_interval_num = ceil(timediff / self.interval_length)
-            next_fire_time = (
-                self.start_date.timestamp() + self.interval_length * next_interval_num
-            )
+            start = self.start_date.astimezone(timezone.utc)
+            elapsed = now.astimezone(timezone.utc) - start
+            intervals, remainder = divmod(elapsed, self.interval)
+            if remainder:
+                intervals += 1
+
+            next_fire_time = (start + self.interval * intervals).timestamp()
 
         if self.jitter is not None:
             next_fire_time += random.uniform(0, self.jitter)
