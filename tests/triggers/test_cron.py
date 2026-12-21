@@ -47,6 +47,36 @@ def test_invalid_weekday_position_name():
 
 
 @pytest.mark.parametrize(
+    "values",
+    [
+        {"month": "jan-jun/2"},
+        {"month": "jan1"},
+        {"day_of_week": "mon-fri/2"},
+        {"day_of_week": "1-5/2"},
+        {"day_of_week": "mon1"},
+        {"day": "lastxyz"},
+        {"day": "1st mon extra"},
+    ],
+    ids=[
+        "month_name_step",
+        "month_name_trailing",
+        "weekday_name_step",
+        "weekday_number_step",
+        "weekday_name_trailing",
+        "last_day_trailing",
+        "weekday_position_trailing",
+    ],
+)
+def test_expression_with_trailing_characters(values):
+    # Anything past the recognized part of an expression used to be silently
+    # ignored, so e.g. "jan-jun/2" scheduled every month instead of every
+    # second month
+    field_name, expr = next(iter(values.items()))
+    exc = pytest.raises(ValueError, CronTrigger, **values)
+    exc.match(f"Unrecognized expression '{expr}' for field '{field_name}'")
+
+
+@pytest.mark.parametrize(
     "values, expected",
     [
         (

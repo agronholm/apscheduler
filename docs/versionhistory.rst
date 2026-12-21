@@ -68,6 +68,10 @@ APScheduler, see the :doc:`migration section <migration>`.
   deterministic order, so data stores could acquire them in different orders;
   ties now break by schedule ID in every data store
   (`#1258 <https://github.com/agronholm/apscheduler/pull/1258>`_; PR by @vinod-codes)
+- Fixed ``CronTrigger`` silently ignoring trailing characters in month name, weekday
+  name, weekday position and last-day expressions (and dropping the step from numeric
+  ``day_of_week`` ranges), so expressions like ``jan-jun/2`` or ``mon-fri/2`` scheduled
+  every month/weekday instead of raising ``ValueError``
 
 **4.0.0a6**
 
