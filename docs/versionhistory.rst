@@ -50,6 +50,9 @@ APScheduler, see the :doc:`migration section <migration>`.
   in the past and stopped the scheduler from running any jobs; a negative interval now
   raises ``ValueError``
   (`#1260 <https://github.com/agronholm/apscheduler/issues/1260>`_)
+- Fixed ``IntervalTrigger`` calculating the default first fire time in wall-clock
+  time instead of elapsed time across daylight saving transitions
+  (`#1226 <https://github.com/agronholm/apscheduler/pull/1226>`_; PR by @Daniel-Kim-Grata)
 
 **3.11.3**
 
