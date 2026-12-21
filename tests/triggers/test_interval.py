@@ -27,6 +27,15 @@ def test_invalid_interval(timezone):
     pytest.raises(TypeError, IntervalTrigger, "1-6", timezone=timezone)
 
 
+def test_negative_interval(timezone):
+    """A negative interval must be rejected instead of producing past fire times."""
+    with pytest.raises(ValueError, match="must not be negative"):
+        IntervalTrigger(seconds=-5, timezone=timezone)
+
+    with pytest.raises(ValueError, match="must not be negative"):
+        IntervalTrigger(minutes=1, seconds=-61, timezone=timezone)
+
+
 def test_start_end_times_string(timezone, monkeypatch):
     monkeypatch.setattr(
         "apscheduler.triggers.interval.get_localzone", Mock(return_value=timezone)
