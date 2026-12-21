@@ -192,6 +192,24 @@ async def test_replace_schedules(
     assert not events
 
 
+async def test_pause_acquired_schedule(
+    datastore: DataStore, schedules: list[Schedule]
+) -> None:
+    original = schedules[0]
+    await datastore.add_schedule(original, ConflictPolicy.exception)
+    await datastore.acquire_schedules("first", timedelta(minutes=1), 1)
+    [acquired] = await datastore.get_schedules({original.id})
+
+    # pause_schedule() updates a copy of the acquired schedule.
+    await datastore.add_schedule(
+        attrs.evolve(acquired, paused=True), ConflictPolicy.replace
+    )
+    [paused] = await datastore.get_schedules({original.id})
+    assert paused.paused
+    assert paused.acquired_by == "first"
+    assert paused.acquired_until == acquired.acquired_until
+
+
 async def test_replace_acquired_schedule(
     datastore: DataStore, schedules: list[Schedule]
 ) -> None:
