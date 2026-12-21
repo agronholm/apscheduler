@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import datetime, tzinfo
+from datetime import MAXYEAR, datetime, tzinfo
 from typing import Any, ClassVar
 
 import attrs
@@ -19,10 +19,6 @@ from .fields import (
     MonthField,
     WeekField,
 )
-
-# Cron fields have one-second resolution. Advancing past this second would
-# enter year 10000.
-_MAX_FIRE_TIME = datetime.max.replace(microsecond=0)
 
 
 @attrs.define(kw_only=True)
@@ -169,6 +165,16 @@ class CronTrigger(Trigger):
 
         return dt
 
+    def _advance(self, dateval: datetime, seconds: float) -> datetime | None:
+        # The UTC conversion can overflow before the last local second.
+        try:
+            return datetime.fromtimestamp(dateval.timestamp() + seconds, self.timezone)
+        except (OverflowError, ValueError, OSError):
+            if dateval.year != MAXYEAR:
+                raise
+
+            return None
+
     def _increment_field_value(
         self, dateval: datetime, fieldnum: int
     ) -> tuple[datetime, int]:
@@ -212,10 +218,11 @@ class CronTrigger(Trigger):
             return dateval, fieldnum
 
         difference = datetime(**values) - dateval.replace(tzinfo=None)
-        dateval = datetime.fromtimestamp(
-            dateval.timestamp() + difference.total_seconds(), self.timezone
-        )
-        return dateval, fieldnum
+        next_time = self._advance(dateval, difference.total_seconds())
+        if next_time is None:
+            return dateval, -1
+
+        return next_time, fieldnum
 
     def _set_field_value(
         self, dateval: datetime, fieldnum: int, new_value: int
@@ -234,12 +241,9 @@ class CronTrigger(Trigger):
 
     def next(self) -> datetime | None:
         if self._last_fire_time:
-            if self._last_fire_time.replace(tzinfo=None) >= _MAX_FIRE_TIME:
+            next_time = self._advance(self._last_fire_time, 1)
+            if next_time is None:
                 return None
-
-            next_time = datetime.fromtimestamp(
-                self._last_fire_time.timestamp() + 1, self.timezone
-            )
         else:
             next_time = self.start_time
 
@@ -258,7 +262,15 @@ class CronTrigger(Trigger):
                 # A valid, but higher than the starting value, was found
                 if field.real:
                     next_time = self._set_field_value(next_time, fieldnum, next_value)
-                    if time_exists(next_time):
+                    try:
+                        exists = time_exists(next_time)
+                    except (OverflowError, ValueError, OSError):
+                        if next_time.year != MAXYEAR:
+                            raise
+
+                        return None
+
+                    if exists:
                         fieldnum += 1
                     else:
                         # skip non-existent date
