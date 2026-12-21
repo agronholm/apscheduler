@@ -60,6 +60,11 @@ APScheduler, see the :doc:`migration section <migration>`.
   of microseconds instead of a fraction of a second (for example, ``.5`` was parsed
   as 5 microseconds instead of half a second)
   (`#1250 <https://github.com/agronholm/apscheduler/pull/1250>`_; PR by @Chorispora)
+- Fixed the scheduler computing its next wakeup time with wall clock arithmetic and
+  comparisons during a repeated DST hour, which could make it retry a failing job store
+  without any delay (or an hour too late), or wake up too late when several in-memory
+  job stores had jobs scheduled within the repeated hour
+  (`#1242 <https://github.com/agronholm/apscheduler/pull/1242>`_; PR by @marco8154)
 
 **3.11.3**
 
