@@ -142,6 +142,12 @@ class DayOfWeekField(BaseField, real=False, extra_compilers=(WeekdayRangeExpress
                 if group is not None and not 0 <= int(group) <= 7:
                     raise ValueError(f"Invalid weekday number {group!r}")
 
+            if groups[2] is not None:
+                # A step would be silently dropped by the conversion below
+                raise ValueError(
+                    f"Unrecognized expression {expr!r} for field {self.name!r}"
+                )
+
             first = int(groups[0]) - 1
             first = 6 if first < 0 else first
             if groups[1]:
