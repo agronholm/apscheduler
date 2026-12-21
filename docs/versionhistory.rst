@@ -65,6 +65,10 @@ APScheduler, see the :doc:`migration section <migration>`.
   without any delay (or an hour too late), or wake up too late when several in-memory
   job stores had jobs scheduled within the repeated hour
   (`#1242 <https://github.com/agronholm/apscheduler/pull/1242>`_; PR by @marco8154)
+- Fixed ``AsyncIOScheduler``, ``TornadoScheduler`` and ``TwistedScheduler`` running
+  due jobs and trying to rearm the wakeup timer when a wakeup was queued behind
+  ``shutdown()``
+  (`#1256 <https://github.com/agronholm/apscheduler/pull/1256>`_; PR by @Daniel-Kim-Grata)
 
 **3.11.3**
 

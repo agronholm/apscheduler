@@ -1164,6 +1164,10 @@ class BaseScheduler(metaclass=ABCMeta):
         events = []
 
         with self._jobstores_lock:
+            # A queued wakeup can run after the scheduler has shut down.
+            if self.state == STATE_STOPPED:
+                return None
+
             for jobstore_alias, jobstore in self._jobstores.items():
                 try:
                     due_jobs = jobstore.get_due_jobs(now)

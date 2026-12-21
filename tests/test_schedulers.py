@@ -1185,8 +1185,12 @@ class TestProcessJobs:
         jobstore = MagicMock(BaseJobStore)
         jobstore.get_next_run_time.configure_mock(return_value=next_run_time)
         scheduler = DummyScheduler(jobstores={"default": jobstore}, timezone=timezone)
-        freeze_time.set(now)
-        assert scheduler._process_jobs() == 1
+        scheduler.start()
+        try:
+            freeze_time.set(now)
+            assert scheduler._process_jobs() == 1
+        finally:
+            scheduler.shutdown()
 
     def test_jobstore_retry_wait_time_in_repeated_dst_hour(self, freeze_time, timezone):
         """
@@ -1203,6 +1207,7 @@ class TestProcessJobs:
         jobstore = MagicMock(BaseJobStore)
         jobstore.get_due_jobs.side_effect = RuntimeError("database unavailable")
         scheduler = DummyScheduler(jobstores={"default": jobstore}, timezone=timezone)
+        scheduler.start()
         freeze_time.set(now)
         assert scheduler._process_jobs() == scheduler.jobstore_retry_interval
 
@@ -1220,6 +1225,7 @@ class TestProcessJobs:
         scheduler = DummyScheduler(
             jobstores={"working": working, "failing": failing}, timezone=timezone
         )
+        scheduler.start()
         # 02:59:58 CEST, before the retry time of 02:00:05 CET
         working.get_next_run_time.return_value = datetime.fromtimestamp(
             1792889998, scheduler.timezone
@@ -1238,6 +1244,7 @@ class TestProcessJobs:
         scheduler = DummyScheduler(
             jobstores={"first": first, "second": second}, timezone=timezone
         )
+        scheduler.start()
         # Job run times share the scheduler's time zone, as they do with in-memory
         # job stores
         # 02:45 CEST
@@ -1364,6 +1371,23 @@ class TestAsyncIOScheduler(SchedulerImplementationTestBase):
         event_loop.call_soon_threadsafe(event_loop.stop)
         thread.join()
         event_loop.close()
+
+    def test_queued_wakeup_after_shutdown(self, scheduler):
+        """Tests that a wakeup queued behind shutdown does not run any jobs."""
+
+        async def run():
+            jobstore = MemoryJobStore()
+            jobstore.shutdown = MagicMock()  # emulate a persistent job store
+            scheduler.add_jobstore(jobstore)
+            scheduler.start()
+            await asyncio.sleep(0)
+            scheduler.shutdown()
+            scheduler.add_job(calls.append, args=[1])  # queues a wakeup behind shutdown
+            await asyncio.sleep(0)
+
+        calls = []
+        asyncio.run(run())
+        assert not calls
 
     def test_wakeup_rearms_timer_on_error(self, scheduler, caplog):
         """
