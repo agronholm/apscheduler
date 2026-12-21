@@ -4,6 +4,11 @@ Version history
 To find out how to migrate your application from a previous version of
 APScheduler, see the :doc:`migration section <migration>`.
 
+**UNRELEASED**
+
+- Fixed ``IntervalTrigger`` raising ``OverflowError`` when the first calculated fire
+  time was past ``end_date`` and outside the range of ``datetime``
+
 **3.11.4**
 
 - Included job IDs in scheduler and executor log messages so adding, running,

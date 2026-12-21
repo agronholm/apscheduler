@@ -89,7 +89,12 @@ class IntervalTrigger(BaseTrigger):
             if remainder:
                 intervals += 1
 
-            next_fire_time = (start + self.interval * intervals).timestamp()
+            # Check the end date before adding an offset that could exceed datetime.max.
+            offset = self.interval * intervals
+            if self.end_date and offset > self.end_date - start:
+                return None
+
+            next_fire_time = (start + offset).timestamp()
 
         if self.jitter is not None:
             next_fire_time += random.uniform(0, self.jitter)

@@ -22,7 +22,8 @@ parameters, respectively. They can be given as a date/datetime object or text (i
 `ISO 8601 <https://en.wikipedia.org/wiki/ISO_8601>`_ format).
 
 If the start date is in the past, the trigger will not fire many times retroactively but instead calculates the next
-run time from the current time, based on the past start time.
+run time from the current time, based on the past start time. A run exactly at ``end_date`` is allowed.
+If the next run would fall after ``end_date``, the trigger returns ``None``.
 
 
 Examples
