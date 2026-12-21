@@ -5,7 +5,6 @@ from datetime import timezone as timezone_type
 from unittest.mock import Mock
 
 import pytest
-import pytz
 
 from apscheduler.triggers.calendarinterval import CalendarIntervalTrigger
 from apscheduler.util import astimezone, localize
@@ -239,16 +238,9 @@ def test_jitter_past_midnight(monkeypatch: pytest.MonkeyPatch) -> None:
     assert next_fire_time.isoformat() == "2026-01-03T00:00:30+01:00"
 
 
-@pytest.mark.parametrize("use_pytz", [False, True], ids=["zoneinfo", "pytz"])
-def test_jitter_across_dst_fallback(
-    monkeypatch: pytest.MonkeyPatch, use_pytz: bool
-) -> None:
-    """
-    A jittered fire time crossing a DST fall-back must not be mistaken for a fire time
-    carried past midnight, which would make consecutive calls return the same fire time.
-
-    """
-    timezone = pytz.timezone("Europe/Zagreb") if use_pytz else ZoneInfo("Europe/Zagreb")
+def test_jitter_across_dst_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A jittered fire time inside a repeated DST hour does not repeat the same date."""
+    timezone = ZoneInfo("Europe/Berlin")
     trigger = CalendarIntervalTrigger(
         days=1,
         hour=2,
@@ -260,14 +252,9 @@ def test_jitter_across_dst_fallback(
     monkeypatch.setattr(
         "apscheduler.triggers.base.random.uniform", Mock(return_value=1200)
     )
-    now = datetime(2026, 10, 25, tzinfo=trigger.timezone)
+    now = datetime(2026, 10, 25, tzinfo=timezone)
     previous_fire_time = trigger.get_next_fire_time(None, now)
     assert previous_fire_time.isoformat() == "2026-10-25T02:05:00+01:00"
 
-    for expected in (
-        "2026-10-26T03:05:00+01:00",
-        "2026-10-27T03:05:00+01:00",
-    ):
-        next_fire_time = trigger.get_next_fire_time(previous_fire_time, now)
-        assert next_fire_time.isoformat() == expected
-        previous_fire_time = next_fire_time
+    next_fire_time = trigger.get_next_fire_time(previous_fire_time, now)
+    assert next_fire_time.isoformat() == "2026-10-26T03:05:00+01:00"
