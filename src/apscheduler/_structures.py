@@ -225,15 +225,16 @@ class Schedule:
 
     def __lt__(self, other: object) -> bool:
         if isinstance(other, Schedule):
-            # Sort by next_fire_time first, exhausted schedules last
-            if self.next_fire_time is not None and other.next_fire_time is not None:
+            # Sort by next_fire_time first, exhausted schedules last,
+            # breaking ties by schedule ID
+            if self.next_fire_time is None or other.next_fire_time is None:
+                if self.next_fire_time is not None:
+                    return True
+                elif other.next_fire_time is not None:
+                    return False
+            elif self.next_fire_time != other.next_fire_time:
                 return self.next_fire_time < other.next_fire_time
-            elif self.next_fire_time is None:
-                return False
-            elif other.next_fire_time is None:
-                return True
 
-            # In all other cases, sort by schedule ID
             return self.id < other.id
 
         return NotImplemented
