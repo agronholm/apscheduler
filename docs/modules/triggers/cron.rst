@@ -78,8 +78,6 @@ On 25 October 2026, 03:30 occurs twice. The trigger can produce two fire times a
 These are trigger fire times, not a guarantee of job execution. If the schedule must use a fixed UTC time, specify
 ``timezone='UTC'`` explicitly instead.
 
-
-
 Examples
 --------
 
