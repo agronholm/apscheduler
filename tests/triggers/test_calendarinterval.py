@@ -236,3 +236,25 @@ def test_jitter_past_midnight(monkeypatch: pytest.MonkeyPatch) -> None:
 
     next_fire_time = trigger.get_next_fire_time(previous_fire_time, now)
     assert next_fire_time.isoformat() == "2026-01-03T00:00:30+01:00"
+
+
+def test_jitter_across_dst_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A jittered fire time inside a repeated DST hour does not repeat the same date."""
+    timezone = ZoneInfo("Europe/Berlin")
+    trigger = CalendarIntervalTrigger(
+        days=1,
+        hour=2,
+        minute=45,
+        start_date=date(2026, 10, 25),
+        timezone=timezone,
+        jitter=1800,
+    )
+    monkeypatch.setattr(
+        "apscheduler.triggers.base.random.uniform", Mock(return_value=1200)
+    )
+    now = datetime(2026, 10, 25, tzinfo=timezone)
+    previous_fire_time = trigger.get_next_fire_time(None, now)
+    assert previous_fire_time.isoformat() == "2026-10-25T02:05:00+01:00"
+
+    next_fire_time = trigger.get_next_fire_time(previous_fire_time, now)
+    assert next_fire_time.isoformat() == "2026-10-26T03:05:00+01:00"
