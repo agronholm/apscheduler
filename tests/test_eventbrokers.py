@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+from collections.abc import AsyncGenerator
 from contextlib import AsyncExitStack
 from datetime import UTC, datetime
 from logging import Logger
 
 import pytest
 from _pytest.logging import LogCaptureFixture
-from anyio import CancelScope, create_memory_object_stream, fail_after
+from anyio import CancelScope, create_memory_object_stream, fail_after, sleep_forever
 
 from apscheduler import Event, ScheduleAdded
 from apscheduler.abc import EventBroker
@@ -192,3 +193,42 @@ def test_psycopg_broker_from_async_engine() -> None:
     assert broker.conninfo == (
         "postgresql://myuser:c %2F%25%40@localhost:7654/dbname?opt1=foo&opt2=bar"
     )
+
+
+async def test_psycopg_broker_idle_keepalive_does_not_republish(
+    monkeypatch: pytest.MonkeyPatch, logger: Logger
+) -> None:
+    pytest.importorskip(
+        "psycopg", exc_type=ImportError, reason="psycopg is not installed"
+    )
+    from psycopg import AsyncConnection
+
+    from apscheduler.eventbrokers.psycopg import PsycopgEventBroker
+
+    send, receive = create_memory_object_stream[str](10)
+
+    class FakeConnection:
+        async def execute(self, query: str, params: object = None) -> None:
+            await send.send(query)
+
+        async def notifies(self) -> AsyncGenerator[None, None]:
+            await sleep_forever()
+            yield
+
+        async def close(self) -> None:
+            pass
+
+    async def fake_connect(*args: object, **kwargs: object) -> FakeConnection:
+        return FakeConnection()
+
+    monkeypatch.setattr(AsyncConnection, "connect", fake_connect)
+    broker = PsycopgEventBroker("", max_idle_time=0.05)
+    with send, receive:
+        async with AsyncExitStack() as exit_stack:
+            await broker.start(exit_stack, logger)
+            await broker.publish(Event())
+            with fail_after(3):
+                while await receive.receive() != "SELECT pg_notify(%t, %t)":
+                    pass
+
+                assert await receive.receive() == "SELECT 1"
