@@ -6,10 +6,6 @@ APScheduler, see the :doc:`migration section <migration>`.
 
 **UNRELEASED**
 
-- Fixed ``IntervalTrigger`` using wall-clock arithmetic across DST transitions,
-  producing nonexistent times or incorrect elapsed intervals and end-time boundaries
-  (`#1144 <https://github.com/agronholm/apscheduler/issues/1144>`_; PR by @LindseyZ1205)
-
 - **BREAKING** Switched the MongoDB data store to use the asynchronous API in
   ``pymongo`` and bumped the minimum ``pymongo`` version to v4.13.0
 - Bumped up the CBOR serializer's ``cbor2`` dependency to v6.0+
@@ -41,6 +37,9 @@ APScheduler, see the :doc:`migration section <migration>`.
 - Fixed ``AsyncpgEventBroker`` raising ``NoEventLoopError`` with AnyIO ≥ 4.14 on
   incoming notifications
   (`#1141 <https://github.com/agronholm/apscheduler/issues/1141>`_)
+- Fixed ``IntervalTrigger`` using wall-clock arithmetic across DST transitions,
+  producing nonexistent times or incorrect elapsed intervals and end-time boundaries
+  (`#1144 <https://github.com/agronholm/apscheduler/issues/1144>`_; PR by @LindseyZ1205)
 
 **4.0.0a6**
 
