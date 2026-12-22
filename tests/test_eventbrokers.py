@@ -4,7 +4,6 @@ from collections.abc import AsyncGenerator
 from contextlib import AsyncExitStack
 from datetime import UTC, datetime
 from logging import Logger
-from typing import Any
 
 import pytest
 from _pytest.logging import LogCaptureFixture
@@ -206,36 +205,30 @@ async def test_psycopg_broker_idle_keepalive_does_not_republish(
 
     from apscheduler.eventbrokers.psycopg import PsycopgEventBroker
 
-    query_send, query_receive = create_memory_object_stream[
-        tuple[str, list[str] | None]
-    ](10)
+    send, receive = create_memory_object_stream[str](10)
 
     class FakeConnection:
-        async def execute(self, query: str, params: list[str] | None = None) -> None:
-            if not query.startswith("LISTEN "):
-                await query_send.send((query, params))
+        async def execute(self, query: str, params: object = None) -> None:
+            await send.send(query)
 
-        async def notifies(self) -> AsyncGenerator[Any, None]:
+        async def notifies(self) -> AsyncGenerator[None, None]:
             await sleep_forever()
             yield
 
         async def close(self) -> None:
             pass
 
-    async def fake_connect(conninfo: str, **options: Any) -> FakeConnection:
+    async def fake_connect(*args: object, **kwargs: object) -> FakeConnection:
         return FakeConnection()
 
     monkeypatch.setattr(AsyncConnection, "connect", fake_connect)
-
-    broker = PsycopgEventBroker("postgresql://localhost/testdb", max_idle_time=0.05)
-    with query_send, query_receive:
+    broker = PsycopgEventBroker("", max_idle_time=0.05)
+    with send, receive:
         async with AsyncExitStack() as exit_stack:
             await broker.start(exit_stack, logger)
             await broker.publish(Event())
             with fail_after(3):
-                while (query1 := await query_receive.receive()) == ("SELECT 1", None):
+                while await receive.receive() != "SELECT pg_notify(%t, %t)":
                     pass
-                query2 = await query_receive.receive()
 
-    assert query1[0] == "SELECT pg_notify(%t, %t)"
-    assert query2 == ("SELECT 1", None)
+                assert await receive.receive() == "SELECT 1"
