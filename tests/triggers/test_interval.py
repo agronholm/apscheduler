@@ -1,7 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta
-from datetime import timezone as datetime_timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -77,11 +76,9 @@ def test_elapsed_interval_across_dst(start_time, timezone):
     assert trigger.next() == start_time
 
     for seconds in (1, 2):
-        expected = start_time.astimezone(datetime_timezone.utc) + timedelta(
-            seconds=seconds
-        )
+        expected = start_time.astimezone(UTC) + timedelta(seconds=seconds)
         result = trigger.next()
-        assert result.astimezone(datetime_timezone.utc) == expected
+        assert result.astimezone(UTC) == expected
         assert result.isoformat() == expected.astimezone(timezone).isoformat()
 
 
@@ -100,12 +97,8 @@ def test_end_time_validation_across_dst(start_fold, end_fold, timezone):
     else:
         trigger = IntervalTrigger(minutes=15, start_time=start_time, end_time=end_time)
         assert trigger.next() == start_time
-        assert trigger.next().astimezone(datetime_timezone.utc) == datetime(
-            2026, 10, 25, 1, tzinfo=datetime_timezone.utc
-        )
-        assert trigger.next().astimezone(datetime_timezone.utc) == end_time.astimezone(
-            datetime_timezone.utc
-        )
+        assert trigger.next().astimezone(UTC) == datetime(2026, 10, 25, 1, tzinfo=UTC)
+        assert trigger.next().astimezone(UTC) == end_time.astimezone(UTC)
         assert trigger.next() is None
 
 
