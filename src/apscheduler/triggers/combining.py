@@ -83,6 +83,9 @@ class AndTrigger(BaseCombiningTrigger):
             if earliest.astimezone(UTC) == latest.astimezone(UTC):
                 return self._apply_jitter(fire_times[0], self.jitter, now)
             else:
+                # With a previous fire time, the triggers would return the same values
+                # again, so search from "latest" without it
+                previous_fire_time = None
                 now = latest
 
     def __str__(self):

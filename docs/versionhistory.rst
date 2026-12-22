@@ -4,6 +4,12 @@ Version history
 To find out how to migrate your application from a previous version of
 APScheduler, see the :doc:`migration section <migration>`.
 
+**UNRELEASED**
+
+- Fixed ``AndTrigger`` looping forever in ``get_next_fire_time()`` when given a previous
+  fire time and its triggers did not agree on the next one
+  (`#1271 <https://github.com/agronholm/apscheduler/issues/1271>`_; PR by @M-Colley)
+
 **3.11.4**
 
 - Included job IDs in scheduler and executor log messages so adding, running,

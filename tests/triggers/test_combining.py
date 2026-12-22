@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 
 import pytest
 
+from apscheduler.triggers.calendarinterval import CalendarIntervalTrigger
 from apscheduler.triggers.combining import AndTrigger, BaseCombiningTrigger, OrTrigger
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.date import DateTrigger
@@ -71,6 +72,34 @@ class TestAndTrigger:
             str(trigger)
             == "and[cron[month='5-8', day='6-15'], cron[month='6-9', day='*/3']]"
         )
+
+    @pytest.mark.timeout(5)
+    @pytest.mark.parametrize(
+        "other_trigger, expected",
+        [
+            (CronTrigger(day="1-7", timezone="UTC"), datetime(2026, 2, 2)),
+            (
+                CalendarIntervalTrigger(
+                    days=3, start_date="2026-01-05", timezone="UTC"
+                ),
+                datetime(2026, 1, 26),
+            ),
+        ],
+        ids=["cron", "calendarinterval"],
+    )
+    def test_previous_fire_time(self, other_trigger, expected):
+        """
+        A fire time is found after the previous one even if the triggers disagree at first
+        and that time has already passed.
+
+        """
+        timezone = ZoneInfo("UTC")
+        mondays = CronTrigger(day_of_week="mon", timezone=timezone)
+        trigger = AndTrigger([mondays, other_trigger])
+        next_fire_time = trigger.get_next_fire_time(
+            datetime(2026, 1, 5, tzinfo=timezone), datetime(2026, 6, 1, tzinfo=timezone)
+        )
+        assert next_fire_time == expected.replace(tzinfo=timezone)
 
     @pytest.mark.timeout(5)
     @pytest.mark.parametrize(
