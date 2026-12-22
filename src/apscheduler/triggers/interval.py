@@ -67,9 +67,8 @@ class IntervalTrigger(Trigger):
         if self._interval.total_seconds() <= 0:
             raise ValueError("The time interval must be positive")
 
-        if (
-            self.end_time
-            and self.end_time.astimezone(UTC) < self.start_time.astimezone(UTC)
+        if self.end_time and self.end_time.astimezone(UTC) < self.start_time.astimezone(
+            UTC
         ):
             raise ValueError("end_time cannot be earlier than start_time")
 
@@ -81,10 +80,9 @@ class IntervalTrigger(Trigger):
                 self._last_fire_time.astimezone(UTC) + self._interval
             ).astimezone(self._last_fire_time.tzinfo)
 
-        if (
-            self.end_time is None
-            or self._last_fire_time.astimezone(UTC) <= self.end_time.astimezone(UTC)
-        ):
+        if self.end_time is None or self._last_fire_time.astimezone(
+            UTC
+        ) <= self.end_time.astimezone(UTC):
             return self._last_fire_time
         else:
             return None
