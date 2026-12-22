@@ -60,6 +60,19 @@ class AndTrigger(BaseCombiningTrigger):
     threshold: timedelta = attrs.field(converter=as_timedelta, default=1)
     max_iterations: int = 10000
 
+    def __attrs_post_init__(self) -> None:
+        self._validate()
+
+    def _validate(self) -> None:
+        if not self.triggers:
+            raise ValueError("AndTrigger requires at least one trigger")
+
+        if self.threshold < timedelta(0):
+            raise ValueError("threshold cannot be negative")
+
+        if self.max_iterations < 1:
+            raise ValueError("max_iterations must be positive")
+
     def next(self) -> datetime | None:
         if not self._next_fire_times:
             # Fill out the fire times on the first run
@@ -102,6 +115,7 @@ class AndTrigger(BaseCombiningTrigger):
         super().__setstate__(state)
         self.threshold = state["threshold"]
         self.max_iterations = state["max_iterations"]
+        self._validate()
 
     def __repr__(self) -> str:
         return (

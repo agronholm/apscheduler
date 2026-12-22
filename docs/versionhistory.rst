@@ -16,6 +16,10 @@ APScheduler, see the :doc:`migration section <migration>`.
 - **BREAKING** The SQLAlchemy data store no longer supports the ``aiosqlite`` driver;
   URLs specifying it are switched to the ``sqlite3`` driver, with a warning
 - Bumped up the CBOR serializer's ``cbor2`` dependency to v6.0+
+- Fixed ``AndTrigger`` accepting an empty trigger list, a negative threshold or a
+  non-positive ``max_iterations``, which made ``next()`` fail with an unhelpful
+  ``TypeError`` or ``MaxIterationsReached`` instead of rejecting the configuration
+  (PR by @Blaxk-C137)
 - Dropped support for Python 3.9 and 3.10
 - Fixed an issue where ``CronTrigger`` does not convert ``start_time`` to ``self.timezone``
   (`#1061 <https://github.com/agronholm/apscheduler/issues/1061>`_; PR by @jonasitzmann)
