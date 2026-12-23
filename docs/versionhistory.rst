@@ -4,6 +4,12 @@ Version history
 To find out how to migrate your application from a previous version of
 APScheduler, see the :doc:`migration section <migration>`.
 
+**UNRELEASED**
+
+- Fixed executors keeping an instance count entry for each job that finished while it was
+  still being submitted, which made memory use grow with short one-off jobs
+  (`#1278 <https://github.com/agronholm/apscheduler/pull/1278>`_; PR by @Kelpy2004)
+
 **3.11.4**
 
 - Included job IDs in scheduler and executor log messages so adding, running,
