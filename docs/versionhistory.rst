@@ -68,6 +68,9 @@ APScheduler, see the :doc:`migration section <migration>`.
   deterministic order, so data stores could acquire them in different orders;
   ties now break by schedule ID in every data store
   (`#1258 <https://github.com/agronholm/apscheduler/pull/1258>`_; PR by @vinod-codes)
+- Fixed ``PsycopgEventBroker`` re-publishing the previous event on every idle keepalive
+  interval instead of sending ``SELECT 1``
+  (`#1246 <https://github.com/agronholm/apscheduler/pull/1246>`_; PR by @cosmoh8sgrass)
 - Fixed ``IntervalTrigger`` using wall-clock arithmetic across DST transitions,
   producing nonexistent times or incorrect elapsed intervals and end-time boundaries
   (`#1144 <https://github.com/agronholm/apscheduler/issues/1144>`_; PR by @LindseyZ1205)
