@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta, timezone, tzinfo
+from datetime import UTC, date, datetime, timedelta, timezone, tzinfo
 from typing import NoReturn
 from uuid import uuid4
 from zoneinfo import ZoneInfo
@@ -15,11 +15,12 @@ from apscheduler import (
     JobReleased,
     SerializationError,
 )
-from apscheduler._converters import as_timezone
 from apscheduler._marshalling import unmarshal_timezone
 from apscheduler.abc import Serializer
 from apscheduler.serializers.cbor import CBORSerializer
 from apscheduler.serializers.json import JSONSerializer
+from apscheduler.triggers.calendarinterval import CalendarIntervalTrigger
+from apscheduler.triggers.cron import CronTrigger
 
 
 @pytest.mark.parametrize(
@@ -117,14 +118,26 @@ def test_serialization_error(serializer: Serializer) -> None:
     ],
     ids=["utc", "fixed+2", "fixed-5:30", "zoneinfo"],
 )
-def test_timezone_roundtrip_through_as_timezone(serializer_class, tz_value) -> None:
-    # Triggers feed the serialized timezone name through as_timezone(); the
-    # marshalled fixed-offset form must survive that step too.
-    serializer = serializer_class()
-    name = serializer.deserialize(serializer.serialize(tz_value))
+@pytest.mark.parametrize(
+    "trigger_class", [CronTrigger, CalendarIntervalTrigger], ids=["cron", "calendar"]
+)
+def test_trigger_timezone_roundtrip(serializer_class, tz_value, trigger_class) -> None:
+    if trigger_class is CronTrigger:
+        trigger = CronTrigger(
+            hour=3, start_time=datetime(2024, 1, 15, tzinfo=tz_value), timezone=tz_value
+        )
+    else:
+        trigger = CalendarIntervalTrigger(
+            days=1, hour=3, start_date=date(2024, 1, 15), timezone=tz_value
+        )
 
-    restored = as_timezone(name)
-    assert restored.utcoffset(None) == tz_value.utcoffset(None)
+    assert trigger.next() == datetime(2024, 1, 15, 3, tzinfo=tz_value)
+    serializer = serializer_class()
+    restored = serializer.deserialize(serializer.serialize(trigger))
+    assert type(restored) is trigger_class
+    expected = datetime(2024, 1, 16, 3, tzinfo=tz_value)
+    assert trigger.next() == restored.next() == expected
+    assert restored.timezone.utcoffset(expected) == tz_value.utcoffset(expected)
 
 
 @pytest.mark.parametrize(
