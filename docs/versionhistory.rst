@@ -4,6 +4,12 @@ Version history
 To find out how to migrate your application from a previous version of
 APScheduler, see the :doc:`migration section <migration>`.
 
+**Unreleased**
+
+- Fixed job completion events reaching listeners before their corresponding submission
+  event, including jobs that finish synchronously during submission
+  (`#445 <https://github.com/agronholm/apscheduler/issues/445>`_; PR by @edsonsims)
+
 **3.11.4**
 
 - Included job IDs in scheduler and executor log messages so adding, running,
