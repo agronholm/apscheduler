@@ -73,6 +73,9 @@ class BaseExecutor(metaclass=ABCMeta):
 
             self._do_submit_job(job, run_times)
             self._instances[job.id] += 1
+            # the count is already back at 0 if the job finished during the submission
+            if self._instances[job.id] == 0:
+                del self._instances[job.id]
 
     @abstractmethod
     def _do_submit_job(self, job, run_times):

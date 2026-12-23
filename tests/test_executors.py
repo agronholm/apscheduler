@@ -19,6 +19,7 @@ from apscheduler.executors.base import (
     run_coroutine_job,
     run_job,
 )
+from apscheduler.executors.debug import DebugExecutor
 from apscheduler.executors.pool import ProcessPoolExecutor
 from apscheduler.executors.tornado import TornadoExecutor
 from apscheduler.job import Job
@@ -159,6 +160,19 @@ def test_submit_job(mock_scheduler, executor, create_job, timezone, event_code, 
     elif event_code == EVENT_JOB_ERROR:
         assert str(event.exception) == "test failure"
         assert isinstance(event.traceback, str)
+
+
+@pytest.mark.parametrize("func", [success, failure])
+def test_no_instance_count_left_behind(mock_scheduler, create_job, timezone, func):
+    """
+    Tests that the instance count of a job is removed even if the job finishes before
+    submit_job() returns.
+
+    """
+    executor = DebugExecutor()
+    executor.start(mock_scheduler, "dummy")
+    executor.submit_job(create_job(func=func), [datetime.now(timezone)])
+    assert not executor._instances
 
 
 class FauxJob:
