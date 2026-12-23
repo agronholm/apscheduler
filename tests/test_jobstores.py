@@ -374,6 +374,24 @@ def test_remove_all_jobs(jobstore, create_add_job):
     assert jobs == []
 
 
+def test_etcd_similar_paths(etcdjobstore, create_add_job):
+    """Tests that a store ignores jobs in a path that merely starts with its own path."""
+    from apscheduler.jobstores.etcd import EtcdJobStore
+
+    other_store = EtcdJobStore(path=etcdjobstore.path + "2")
+    other_store.start(None, "etcd2")
+    try:
+        other_job = create_add_job(other_store)
+        job = create_add_job(etcdjobstore)
+        assert etcdjobstore.get_all_jobs() == [job]
+
+        etcdjobstore.remove_all_jobs()
+        assert other_store.get_all_jobs() == [other_job]
+    finally:
+        other_store.remove_all_jobs()
+        other_store.shutdown()
+
+
 def test_repr_memjobstore(memjobstore):
     assert repr(memjobstore) == "<MemoryJobStore>"
 
