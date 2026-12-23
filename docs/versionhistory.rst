@@ -4,6 +4,12 @@ Version history
 To find out how to migrate your application from a previous version of
 APScheduler, see the :doc:`migration section <migration>`.
 
+**UNRELEASED**
+
+- Fixed ``EtcdJobStore`` returning and removing the jobs of other stores whose path starts
+  with its own path (for example, ``/apscheduler`` and ``/apscheduler2``)
+  (`#1279 <https://github.com/agronholm/apscheduler/pull/1279>`_; PR by @Kelpy2004)
+
 **3.11.4**
 
 - Included job IDs in scheduler and executor log messages so adding, running,
