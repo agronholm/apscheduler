@@ -3,6 +3,7 @@ import json
 import logging
 import pickle
 import sys
+import time
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 from io import StringIO
@@ -1504,3 +1505,38 @@ class TestQtScheduler(SchedulerImplementationTestBase):
         while queue.empty():
             QCoreApplication.processEvents()
         return queue.get_nowait()
+
+    def test_wakeup_replaces_timer(self, scheduler, monkeypatch):
+        """Test that only the latest timer is active, however often it is restarted."""
+        from PySide6.QtCore import QCoreApplication
+
+        calls = []
+        monkeypatch.setattr(
+            BaseScheduler, "_process_jobs", lambda self: calls.append(1)
+        )
+        for _ in range(5):
+            scheduler.wakeup()
+
+        deadline = time.monotonic() + 0.2
+        while time.monotonic() < deadline:
+            QCoreApplication.processEvents()
+
+        assert len(calls) == 1
+
+    def test_shutdown_stops_timer(self, scheduler, monkeypatch):
+        """Test that a pending timer does not fire after the scheduler was shut down."""
+        from PySide6.QtCore import QCoreApplication
+
+        calls = []
+        scheduler.start(paused=True)
+        monkeypatch.setattr(
+            BaseScheduler, "_process_jobs", lambda self: calls.append(1)
+        )
+        scheduler.wakeup()
+        scheduler.shutdown()
+
+        deadline = time.monotonic() + 0.2
+        while time.monotonic() < deadline:
+            QCoreApplication.processEvents()
+
+        assert calls == []

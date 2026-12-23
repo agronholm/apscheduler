@@ -28,13 +28,15 @@ class QtScheduler(BaseScheduler):
         self._stop_timer()
         if wait_seconds is not None:
             wait_time = min(int(wait_seconds * 1000), 2147483647)
-            self._timer = QTimer.singleShot(wait_time, self._process_jobs)
+            self._timer = QTimer()
+            self._timer.setSingleShot(True)
+            self._timer.timeout.connect(self._process_jobs)
+            self._timer.start(wait_time)
 
     def _stop_timer(self):
         if self._timer:
-            if self._timer.isActive():
-                self._timer.stop()
-            del self._timer
+            self._timer.stop()
+            self._timer = None
 
     def wakeup(self):
         self._start_timer(0)

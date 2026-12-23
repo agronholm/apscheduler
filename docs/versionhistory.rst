@@ -4,6 +4,12 @@ Version history
 To find out how to migrate your application from a previous version of
 APScheduler, see the :doc:`migration section <migration>`.
 
+**UNRELEASED**
+
+- Fixed ``QtScheduler`` never stopping its timers, so that every wakeup started another
+  chain of timers and jobs were checked more and more often
+  (`#1273 <https://github.com/agronholm/apscheduler/issues/1273>`_; PR by @Mutednewt07)
+
 **3.11.4**
 
 - Included job IDs in scheduler and executor log messages so adding, running,
