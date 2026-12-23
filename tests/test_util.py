@@ -2,7 +2,7 @@ import os
 import platform
 import sys
 from datetime import date, datetime, timedelta, tzinfo
-from functools import partial, wraps
+from functools import lru_cache, partial, wraps
 from types import ModuleType
 from unittest.mock import Mock
 
@@ -55,6 +55,11 @@ class DummyClass:
 
 
 class InheritedDummyClass(DummyClass):
+    pass
+
+
+@lru_cache
+def cached_function():
     pass
 
 
@@ -250,6 +255,7 @@ class TestGetCallableName:
             (DummyClass().meth, "DummyClass.meth"),
             (DummyClass, "DummyClass"),
             (DummyClass(), "DummyClass"),
+            (cached_function, "cached_function"),
             (InheritedDummyClass.classmeth, "InheritedDummyClass.classmeth"),
             (
                 DummyClass.InnerDummyClass.innerclassmeth,
@@ -265,6 +271,7 @@ class TestGetCallableName:
             "bounded method",
             "class",
             "instance",
+            "cached function",
             "class method in inherited",
             "inner class method",
         ],
@@ -287,8 +294,9 @@ class TestObjToRef:
         [
             (partial(DummyClass.meth), "Cannot create a reference to a partial()"),
             (lambda: None, "Cannot create a reference to a lambda"),
+            (DummyClass(), "Cannot create a reference to a callable instance"),
         ],
-        ids=["partial", "lambda"],
+        ids=["partial", "lambda", "instance"],
     )
     def test_errors(self, obj, error):
         exc = pytest.raises(ValueError, obj_to_ref, obj)
@@ -330,6 +338,7 @@ class TestObjToRef:
                 ],
             ),
             (timedelta, "datetime:timedelta"),
+            (cached_function, "tests.test_util:cached_function"),
         ],
         ids=[
             "class method",
@@ -337,6 +346,7 @@ class TestObjToRef:
             "static method",
             "inherited class method",
             "timedelta",
+            "cached function",
         ],
     )
     def test_valid_refs(self, input, expected):

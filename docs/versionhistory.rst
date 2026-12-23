@@ -4,6 +4,16 @@ Version history
 To find out how to migrate your application from a previous version of
 APScheduler, see the :doc:`migration section <migration>`.
 
+**UNRELEASED**
+
+- Fixed jobs in persistent job stores calling the class instead of the instance when
+  they were added with an instance of a class with a ``__call__`` method; adding such a
+  job now raises ``ValueError``
+  (`#1277 <https://github.com/agronholm/apscheduler/pull/1277>`_; PR by @Kelpy2004)
+- Fixed jobs being removed from persistent job stores if their target was a function
+  wrapped with ``functools.lru_cache``
+  (`#1277 <https://github.com/agronholm/apscheduler/pull/1277>`_; PR by @Kelpy2004)
+
 **3.11.4**
 
 - Included job IDs in scheduler and executor log messages so adding, running,

@@ -23,7 +23,7 @@ import sys
 from calendar import timegm
 from datetime import date, datetime, time, timedelta, timezone, tzinfo
 from functools import partial
-from inspect import isbuiltin, isclass, isfunction, ismethod, signature
+from inspect import isclass, ismethod, signature
 
 if sys.version_info < (3, 14):
     from asyncio import iscoroutinefunction
@@ -293,7 +293,7 @@ def get_callable_name(func):
         self = func.__self__
         cls = self if isclass(self) else type(self)
         return f"{cls.__qualname__}.{func.__name__}"
-    elif isclass(func) or isfunction(func) or isbuiltin(func):
+    elif hasattr(func, "__qualname__"):
         return func.__qualname__
     elif hasattr(func, "__call__") and callable(func.__call__):
         # instance of a class with a __call__ method
@@ -310,8 +310,8 @@ def obj_to_ref(obj):
 
     :rtype: str
     :raises TypeError: if the given object is not callable
-    :raises ValueError: if the given object is a :class:`~functools.partial`, lambda or a nested
-        function
+    :raises ValueError: if the given object is a :class:`~functools.partial`, lambda, nested
+        function or an instance of a class with a ``__call__`` method
 
     """
     if isinstance(obj, partial):
@@ -322,6 +322,9 @@ def obj_to_ref(obj):
         raise ValueError("Cannot create a reference to a lambda")
     if "<locals>" in name:
         raise ValueError("Cannot create a reference to a nested function")
+    if not hasattr(obj, "__qualname__"):
+        # the name is that of the class here, so the reference would point to the class
+        raise ValueError("Cannot create a reference to a callable instance")
 
     if ismethod(obj):
         module = obj.__self__.__module__
