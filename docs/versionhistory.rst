@@ -8,8 +8,6 @@ APScheduler, see the :doc:`migration section <migration>`.
 
 **UNRELEASED**
 
-- Fixed serializers rejecting ``datetime.timezone`` (including ``datetime.UTC``) values
-  (`#1216 <https://github.com/agronholm/apscheduler/pull/1216>`_; PR by @feiiiiii5)
 - **BREAKING** Switched the MongoDB data store to use the asynchronous API in
   ``pymongo`` and bumped the minimum ``pymongo`` version to v4.13.0
 - **BREAKING** The SQLAlchemy data store now rejects SQLite engines; pass a URL instead,
@@ -73,6 +71,8 @@ APScheduler, see the :doc:`migration section <migration>`.
 - Fixed ``PsycopgEventBroker`` re-publishing the previous event on every idle keepalive
   interval instead of sending ``SELECT 1``
   (`#1246 <https://github.com/agronholm/apscheduler/pull/1246>`_; PR by @cosmoh8sgrass)
+- Fixed serializers rejecting ``datetime.timezone`` (including ``datetime.UTC``) values
+  (`#1216 <https://github.com/agronholm/apscheduler/pull/1216>`_; PR by @feiiiiii5)
 
 **4.0.0a6**
 
