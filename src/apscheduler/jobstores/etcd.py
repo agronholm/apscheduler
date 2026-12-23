@@ -122,7 +122,7 @@ class EtcdJobStore(BaseJobStore):
             raise JobLookupError(job_id)
 
     def remove_all_jobs(self):
-        self.client.delete_prefix(self.path)
+        self.client.delete_prefix(self.path + "/")
 
     def shutdown(self):
         self.client.close()
@@ -138,7 +138,7 @@ class EtcdJobStore(BaseJobStore):
     def _get_jobs(self):
         jobs = []
         failed_job_ids = []
-        all_ids = list(self.client.get_prefix(self.path))
+        all_ids = list(self.client.get_prefix(self.path + "/"))
 
         for doc, _ in all_ids:
             try:
