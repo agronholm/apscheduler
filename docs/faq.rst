@@ -43,6 +43,7 @@ This means that the function you are attempting to schedule has one of the follo
 * It is a lambda function (e.g. ``lambda x: x + 1``)
 * It is a bound method (function tied to a particular instance of some class)
 * It is a nested function (function inside another function)
+* It is an instance of a class with a ``__call__`` method
 * You are trying to schedule a function that is not tied to any actual module (such as a function
   defined in the REPL, hence ``__main__`` as the module name)
 
