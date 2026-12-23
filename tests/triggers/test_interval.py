@@ -151,6 +151,14 @@ def test_end_date(timezone):
     assert trigger.get_next_fire_time(None, start_date + timedelta(minutes=6)) is None
 
 
+def test_first_fire_past_end_date_overflows_datetime():
+    start = datetime(9999, 12, 31, tzinfo=ZoneInfo("UTC"))
+    trigger = IntervalTrigger(
+        days=1, start_date=start, end_date=start + timedelta(hours=12)
+    )
+    assert trigger.get_next_fire_time(None, start + timedelta(hours=1)) is None
+
+
 def test_dst_change():
     """
     Making sure that IntervalTrigger works during the ambiguous "fall-back" DST period.
