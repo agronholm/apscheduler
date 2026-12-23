@@ -477,6 +477,28 @@ def test_dst_change2(
             ],
             id="two_hour_gap",
         ),
+        pytest.param(
+            ZoneInfo("Pacific/Chatham"),
+            {"hour": 3, "minute": 45, "second": 0},
+            datetime(2026, 9, 26),
+            [
+                datetime(2026, 9, 26, 3, 45, 0),
+                datetime(2026, 9, 27, 3, 45, 0),
+                datetime(2026, 9, 28, 3, 45, 0),
+            ],
+            id="quarter_hour_gap",
+        ),
+        pytest.param(
+            ZoneInfo("Pacific/Chatham"),
+            {"hour": 3, "minute": 59, "second": 0},
+            datetime(2026, 9, 26),
+            [
+                datetime(2026, 9, 26, 3, 59, 0),
+                datetime(2026, 9, 27, 3, 59, 0),
+                datetime(2026, 9, 28, 3, 59, 0),
+            ],
+            id="quarter_hour_gap_late_minute",
+        ),
     ],
 )
 def test_dst_partial_gap(
@@ -488,7 +510,8 @@ def test_dst_partial_gap(
 
     On 2024-10-06 ``Australia/Lord_Howe`` jumps from 02:00 to 02:30, so 02:30:00 does
     exist. On 2024-03-31 ``Antarctica/Troll`` jumps from 01:00 to 03:00, so 03:00:59
-    does exist.
+    does exist. On 2026-09-27 ``Pacific/Chatham`` jumps from 02:44:59 to 03:45:00, so
+    03:45:00 and 03:59:00 do exist.
     """
     trigger = CronTrigger(
         timezone=timezone,

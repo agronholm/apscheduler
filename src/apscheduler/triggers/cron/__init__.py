@@ -234,20 +234,31 @@ class CronTrigger(Trigger):
         :return: ``dateval`` itself if it already exists, otherwise the first existing
             local time after it
         """
+        if time_exists(dateval):
+            return dateval
+
         requested = dateval.replace(tzinfo=None)
-        timestamp = dateval.timestamp()
-        max_timestamp = datetime.max.replace(tzinfo=self.timezone).timestamp()
-        while timestamp <= max_timestamp:
-            # fromtimestamp() always yields an existing local time; local times do not
-            # go backwards as the timestamp advances, so this settles on the first
-            # existing time at or after the requested one
-            candidate = datetime.fromtimestamp(timestamp, self.timezone)
-            if candidate.replace(tzinfo=None) >= requested:
-                return candidate
+        # A local time inside a gap maps to no single instant: fold=0 applies the
+        # offset from before the shift and fold=1 the one from after it, so the two
+        # timestamps bracket the transition. Local time never goes backwards as the
+        # timestamp advances, so bisect for the first instant whose local time is not
+        # before the requested one: that is the transition itself, and its local time
+        # is the first existing time after the gap.
+        low, high = sorted(
+            (
+                int(dateval.replace(fold=0).timestamp()),
+                int(dateval.replace(fold=1).timestamp()),
+            )
+        )
+        while low < high:
+            mid = (low + high) // 2
+            local = datetime.fromtimestamp(mid, self.timezone).replace(tzinfo=None)
+            if local >= requested:
+                high = mid
+            else:
+                low = mid + 1
 
-            timestamp += 1
-
-        return datetime.max.replace(tzinfo=self.timezone)
+        return datetime.fromtimestamp(low, self.timezone)
 
     def next(self) -> datetime | None:
         if self._last_fire_time:
