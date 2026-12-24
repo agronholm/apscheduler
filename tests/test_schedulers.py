@@ -269,6 +269,31 @@ class TestAsyncScheduler:
                 await scheduler.data_store.get_task("task_update")
             ).func == explicit_ref
 
+    async def test_configure_task_from_task_object_replaces_cached_callable(
+        self,
+    ) -> None:
+        old_ref = f"{__name__}:dummy_async_job"
+        new_ref = f"{__name__}:decorated_job"
+
+        async with AsyncScheduler() as scheduler:
+            await scheduler.configure_task(
+                Task(id="task_update", func=old_ref, job_executor="async")
+            )
+            await scheduler.start_in_background()
+            assert await scheduler.run_job("task_update") == "returnvalue"
+
+            await scheduler.configure_task(
+                Task(id="task_update", func=new_ref, job_executor="async")
+            )
+            assert await scheduler.run_job("task_update") is None
+
+            # An explicit callable still wins over the Task object's reference.
+            await scheduler.configure_task(
+                Task(id="task_update", func=new_ref, job_executor="async"),
+                func=dummy_async_job,
+            )
+            assert await scheduler.run_job("task_update") == "returnvalue"
+
     async def test_configure_task_with_decorator(self) -> None:
         async with AsyncScheduler() as scheduler:
             await scheduler.configure_task("taskfunc", func=decorated_job)
