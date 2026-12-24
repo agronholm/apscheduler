@@ -1,15 +1,24 @@
 Version history
 ===============
 
+This library adheres to `Semantic Versioning 2.0 <http://semver.org/>`_.
+
 To find out how to migrate your application from a previous version of
 APScheduler, see the :doc:`migration section <migration>`.
 
 **UNRELEASED**
 
-- Fixed ``IntervalTrigger.next()`` raising ``OverflowError`` at the ``datetime`` boundary instead of returning ``None``
+- Fixed ``IntervalTrigger.next()`` raising ``OverflowError`` at the ``datetime`` boundary
+  instead of returning ``None``
+  (`#1214 <https://github.com/agronholm/apscheduler/pull/1214>`_; PR by @feiiiiii5)
 
 - **BREAKING** Switched the MongoDB data store to use the asynchronous API in
   ``pymongo`` and bumped the minimum ``pymongo`` version to v4.13.0
+- **BREAKING** The SQLAlchemy data store now rejects SQLite engines; pass a URL instead,
+  so that the data store can start every transaction with ``BEGIN IMMEDIATE``, ensuring
+  the correct locking behavior when sharing the database between processes
+- **BREAKING** The SQLAlchemy data store no longer supports the ``aiosqlite`` driver;
+  URLs specifying it are switched to the ``sqlite3`` driver, with a warning
 - Bumped up the CBOR serializer's ``cbor2`` dependency to v6.0+
 - Dropped support for Python 3.9 and 3.10
 - Fixed an issue where ``CronTrigger`` does not convert ``start_time`` to ``self.timezone``
@@ -39,6 +48,10 @@ APScheduler, see the :doc:`migration section <migration>`.
 - Fixed ``AsyncpgEventBroker`` raising ``NoEventLoopError`` with AnyIO ≥ 4.14 on
   incoming notifications
   (`#1141 <https://github.com/agronholm/apscheduler/issues/1141>`_)
+- Fixed the SQLAlchemy data store failing immediately instead of retrying when an SQLite
+  database stays locked by another connection for longer than the busy timeout
+- Fixed ``SQLAlchemyDataStore.acquire_jobs()`` publishing events from failed attempts
+  when the operation is retried
 - Fixed trigger errors crashing the scheduler or causing a schedule to reuse another
   schedule's next fire time
   (`#1154 <https://github.com/agronholm/apscheduler/issues/1154>`_; PR by @MokiMeow)
@@ -53,6 +66,18 @@ APScheduler, see the :doc:`migration section <migration>`.
   scheduler wake up past a deadline that had already passed and process schedules in a
   tight loop
   (`#1158 <https://github.com/agronholm/apscheduler/pull/1158>`_; PR by @feiiiiii5)
+- Fixed the ``metadata`` attribute in a task allowing non-string top-level keys
+  (`#1255 <https://github.com/agronholm/apscheduler/pull/1255>`_ by @Bembaby)
+- Fixed schedules with the same next fire time (or no next fire time) having no
+  deterministic order, so data stores could acquire them in different orders;
+  ties now break by schedule ID in every data store
+  (`#1258 <https://github.com/agronholm/apscheduler/pull/1258>`_; PR by @vinod-codes)
+- Fixed ``PsycopgEventBroker`` re-publishing the previous event on every idle keepalive
+  interval instead of sending ``SELECT 1``
+  (`#1246 <https://github.com/agronholm/apscheduler/pull/1246>`_; PR by @cosmoh8sgrass)
+- Fixed ``IntervalTrigger`` using wall-clock arithmetic across DST transitions,
+  producing nonexistent times or incorrect elapsed intervals and end-time boundaries
+  (`#1144 <https://github.com/agronholm/apscheduler/issues/1144>`_; PR by @LindseyZ1205)
 
 **4.0.0a6**
 

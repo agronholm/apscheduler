@@ -10,7 +10,11 @@ Installation
 The preferred installation method is by using
 `pip <http://pypi.python.org/pypi/pip/>`_::
 
-    $ pip install apscheduler
+    $ python -m pip install --pre apscheduler
+
+This guide covers APScheduler 4. The plain ``pip install apscheduler`` command
+installs the current stable 3.x release; see the `3.x documentation
+<https://apscheduler.readthedocs.io/en/3.x/>`_ for that version.
 
 If you don't have pip installed, you need to
 `install that first <https://pip.pypa.io/en/stable/installation/>`_.
@@ -32,7 +36,7 @@ that you will have compatible versions of the dependent libraries going forward.
 You can install any number of these extras with APScheduler by providing them as a comma
 separated list inside the brackets, like this::
 
-    pip install apscheduler[psycopg,sqlalchemy]
+    python -m pip install --pre 'apscheduler[psycopg,sqlalchemy]'
 
 Code examples
 =============
@@ -535,7 +539,7 @@ Here's an example::
     from apscheduler import current_job
 
     def my_task_function():
-        job_info = current_job.get().id
+        job_info = current_job.get()
         print(
             f"This is job {job_info.id} and was spawned from schedule "
             f"{job_info.schedule_id}"

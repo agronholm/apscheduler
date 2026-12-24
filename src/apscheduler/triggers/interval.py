@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import attrs
@@ -67,7 +67,9 @@ class IntervalTrigger(Trigger):
         if self._interval.total_seconds() <= 0:
             raise ValueError("The time interval must be positive")
 
-        if self.end_time and self.end_time < self.start_time:
+        if self.end_time and self.end_time.astimezone(UTC) < self.start_time.astimezone(
+            UTC
+        ):
             raise ValueError("end_time cannot be earlier than start_time")
 
     def next(self) -> datetime | None:
@@ -75,11 +77,15 @@ class IntervalTrigger(Trigger):
             self._last_fire_time = self.start_time
         else:
             try:
-                self._last_fire_time += self._interval
+                self._last_fire_time = (
+                    self._last_fire_time.astimezone(UTC) + self._interval
+                ).astimezone(self.start_time.tzinfo)
             except OverflowError:
                 return None
 
-        if self.end_time is None or self._last_fire_time <= self.end_time:
+        if self.end_time is None or self._last_fire_time.astimezone(
+            UTC
+        ) <= self.end_time.astimezone(UTC):
             return self._last_fire_time
         else:
             return None
