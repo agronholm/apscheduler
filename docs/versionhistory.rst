@@ -71,6 +71,10 @@ APScheduler, see the :doc:`migration section <migration>`.
 - Fixed ``PsycopgEventBroker`` re-publishing the previous event on every idle keepalive
   interval instead of sending ``SELECT 1``
   (`#1246 <https://github.com/agronholm/apscheduler/pull/1246>`_; PR by @cosmoh8sgrass)
+- Fixed the SQLAlchemy data store crashing with ``DeserializationError`` when a stored
+  schedule or job row cannot be deserialized; the row is now skipped with a
+  ``ScheduleDeserializationFailed``/``JobDeserializationFailed`` event instead
+  (`#1224 <https://github.com/agronholm/apscheduler/issues/1224>`_; PR by @rahul05ranjan)
 
 **4.0.0a6**
 
