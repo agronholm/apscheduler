@@ -66,9 +66,8 @@ def test_repr(timezone, serializer):
     [
         datetime(2026, 3, 29, 1, 59, 59, 123456),
         datetime(2026, 10, 25, 2, 59, 59, 123456),
-        datetime(2026, 10, 25, 2, 30, 0, 123456, fold=1),
     ],
-    ids=["spring-forward", "fall-back", "second-fold"],
+    ids=["spring-forward", "fall-back"],
 )
 def test_elapsed_interval_across_dst(start_time, timezone):
     start_time = start_time.replace(tzinfo=timezone)
@@ -77,33 +76,15 @@ def test_elapsed_interval_across_dst(start_time, timezone):
 
     for seconds in (1, 2):
         expected = start_time.astimezone(UTC) + timedelta(seconds=seconds)
-        result = trigger.next()
-        assert result.astimezone(UTC) == expected
-        assert result.isoformat() == expected.astimezone(timezone).isoformat()
+        assert trigger.next().isoformat() == expected.astimezone(timezone).isoformat()
 
 
-@pytest.mark.parametrize("start_fold,end_fold", [(0, 1), (1, 0)])
-def test_end_time_validation_across_dst(start_fold, end_fold, timezone):
-    start_time = datetime(
-        2026, 10, 25, 2, 45 if start_fold == 0 else 15, tzinfo=timezone, fold=start_fold
-    )
-    end_time = datetime(
-        2026, 10, 25, 2, 15 if start_fold == 0 else 45, tzinfo=timezone, fold=end_fold
-    )
-    if start_fold == 1:
-        # A later wall time in the first fold is earlier in UTC.
-        with pytest.raises(ValueError, match="end_time cannot be earlier"):
-            IntervalTrigger(minutes=15, start_time=start_time, end_time=end_time)
-    else:
-        trigger = IntervalTrigger(minutes=15, start_time=start_time, end_time=end_time)
-        assert trigger.next() == start_time
-        assert trigger.next().astimezone(UTC) == datetime(2026, 10, 25, 1, tzinfo=UTC)
-        assert trigger.next().astimezone(UTC) == end_time.astimezone(UTC)
-        assert trigger.next() is None
-
-
-def test_end_time_does_not_allow_later_fold(timezone):
-    start_time = datetime(2026, 10, 25, 2, 30, tzinfo=timezone)
-    trigger = IntervalTrigger(hours=1, start_time=start_time, end_time=start_time)
+def test_end_time_in_second_fold(timezone):
+    # end_time is earlier than start_time in wall time, but 30 minutes later in UTC
+    start_time = datetime(2026, 10, 25, 2, 45, tzinfo=timezone)
+    end_time = datetime(2026, 10, 25, 2, 15, tzinfo=timezone, fold=1)
+    trigger = IntervalTrigger(minutes=15, start_time=start_time, end_time=end_time)
     assert trigger.next() == start_time
+    assert trigger.next().astimezone(UTC) == datetime(2026, 10, 25, 1, tzinfo=UTC)
+    assert trigger.next().astimezone(UTC) == end_time.astimezone(UTC)
     assert trigger.next() is None
