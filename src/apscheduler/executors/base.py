@@ -2,6 +2,7 @@ import logging
 import sys
 import traceback
 from abc import ABCMeta, abstractmethod
+from asyncio import CancelledError
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from traceback import format_tb
@@ -204,6 +205,9 @@ async def run_coroutine_job(job, jobstore_alias, run_times, logger_name):
             )
             logger.exception('Job "%s" (id: %s) raised an exception', job, job.id)
             traceback.clear_frames(tb)
+            if isinstance(exc, CancelledError):
+                # Don't start the remaining runs of a cancelled job
+                break
         else:
             events.append(
                 JobExecutionEvent(
