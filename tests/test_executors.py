@@ -319,3 +319,32 @@ async def test_asyncio_executor_shutdown(asyncio_scheduler, asyncio_executor):
     asyncio_executor.shutdown()
     with pytest.raises(CancelledError):
         await futures.pop()
+
+
+@pytest.mark.anyio
+async def test_asyncio_executor_shutdown_remaining_run_times(
+    asyncio_scheduler, asyncio_executor
+):
+    """
+    Test that cancelling a running coroutine job on shutdown also skips its remaining
+    run times.
+
+    """
+    from asyncio import sleep
+
+    async def func():
+        starts.append(None)
+        await sleep(0.1)
+
+    starts = []
+    job = asyncio_scheduler.add_job(
+        func, "interval", seconds=1, misfire_grace_time=None
+    )
+    asyncio_executor.submit_job(job, [datetime.now(utc)] * 3)
+    future = next(iter(asyncio_executor._pending_futures))
+    await sleep(0)
+    assert len(starts) == 1
+
+    asyncio_executor.shutdown()
+    await future
+    assert len(starts) == 1
