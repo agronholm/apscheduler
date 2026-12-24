@@ -741,7 +741,9 @@ Jobstore other:
     @pytest.mark.parametrize("paused", [False, True])
     def test_import_jobs_wakes_running_scheduler(self, scheduler, paused):
         scheduler.start(paused=True)
-        scheduler.add_job(print, "date", run_date=datetime.now(timezone.utc) + timedelta(days=1))
+        scheduler.add_job(
+            print, "date", run_date=datetime.now(timezone.utc) + timedelta(days=1)
+        )
         buffer = StringIO()
         scheduler.export_jobs(buffer)
         scheduler.remove_all_jobs()
