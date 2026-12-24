@@ -16,9 +16,6 @@ class IntervalTrigger(Trigger):
     """
     Triggers on specified intervals.
 
-    Intervals are measured in elapsed time, including across daylight saving time
-    transitions. Use ``CalendarIntervalTrigger`` for calendar-based intervals.
-
     The first trigger time is on ``start_time`` which is the  moment the trigger was
     created unless specifically overridden. If ``end_time`` is specified, the last
     trigger time will be at or before that time. If no ``end_time`` has been given, the
