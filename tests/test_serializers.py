@@ -17,15 +17,10 @@ from apscheduler import (
 )
 from apscheduler._marshalling import unmarshal_timezone
 from apscheduler.abc import Serializer
-from apscheduler.serializers.cbor import CBORSerializer
-from apscheduler.serializers.json import JSONSerializer
 from apscheduler.triggers.calendarinterval import CalendarIntervalTrigger
 from apscheduler.triggers.cron import CronTrigger
 
 
-@pytest.mark.parametrize(
-    "serializer_class", [JSONSerializer, CBORSerializer], ids=["json", "cbor"]
-)
 @pytest.mark.parametrize(
     ("tz_value", "expected_name", "expected_offset"),
     [
@@ -42,24 +37,26 @@ from apscheduler.triggers.cron import CronTrigger
     ],
 )
 def test_serialize_builtin_timezone(
-    serializer_class, tz_value: timezone, expected_name: str, expected_offset: timedelta
+    serializer: Serializer,
+    tz_value: timezone,
+    expected_name: str,
+    expected_offset: timedelta,
 ) -> None:
-    serializer = serializer_class()
-    name = serializer.deserialize(serializer.serialize(tz_value))
-    assert name == expected_name
+    restored = serializer.deserialize(serializer.serialize(tz_value))
+    if isinstance(restored, str):
+        assert restored == expected_name
+        restored = unmarshal_timezone(restored)
 
-    restored = unmarshal_timezone(name)
     assert isinstance(restored, tzinfo)
     assert restored.utcoffset(None) == expected_offset
 
 
-@pytest.mark.parametrize(
-    "serializer_class", [JSONSerializer, CBORSerializer], ids=["json", "cbor"]
-)
-def test_serialize_zoneinfo_timezone_unchanged(serializer_class) -> None:
-    serializer = serializer_class()
-    name = serializer.deserialize(serializer.serialize(ZoneInfo("Europe/Berlin")))
-    assert name == "Europe/Berlin"
+def test_serialize_zoneinfo_timezone_unchanged(serializer: Serializer) -> None:
+    restored = serializer.deserialize(serializer.serialize(ZoneInfo("Europe/Berlin")))
+    if isinstance(restored, str):
+        assert restored == "Europe/Berlin"
+    else:
+        assert restored.key == "Europe/Berlin"
 
 
 @pytest.mark.parametrize(
@@ -106,9 +103,6 @@ def test_serialization_error(serializer: Serializer) -> None:
 
 
 @pytest.mark.parametrize(
-    "serializer_class", [JSONSerializer, CBORSerializer], ids=["json", "cbor"]
-)
-@pytest.mark.parametrize(
     "tz_value",
     [
         UTC,
@@ -121,7 +115,9 @@ def test_serialization_error(serializer: Serializer) -> None:
 @pytest.mark.parametrize(
     "trigger_class", [CronTrigger, CalendarIntervalTrigger], ids=["cron", "calendar"]
 )
-def test_trigger_timezone_roundtrip(serializer_class, tz_value, trigger_class) -> None:
+def test_trigger_timezone_roundtrip(
+    serializer: Serializer, tz_value, trigger_class
+) -> None:
     if trigger_class is CronTrigger:
         trigger = CronTrigger(
             hour=3, start_time=datetime(2024, 1, 15, tzinfo=tz_value), timezone=tz_value
@@ -132,7 +128,6 @@ def test_trigger_timezone_roundtrip(serializer_class, tz_value, trigger_class) -
         )
 
     assert trigger.next() == datetime(2024, 1, 15, 3, tzinfo=tz_value)
-    serializer = serializer_class()
     restored = serializer.deserialize(serializer.serialize(trigger))
     assert type(restored) is trigger_class
     expected = datetime(2024, 1, 16, 3, tzinfo=tz_value)
