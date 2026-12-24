@@ -227,7 +227,7 @@ async def asyncpg_store() -> AsyncGenerator[DataStore, None]:
     from apscheduler.datastores.sqlalchemy import SQLAlchemyDataStore
 
     # Workaround for AnyIO 4.0.0rc1 compatibility
-    async def patched_wait_for(fut, timeout):
+    async def patched_wait_for(fut, timeout):  # noqa: ASYNC109
         import asyncio
 
         if timeout is None:
@@ -261,7 +261,9 @@ async def asyncmy_store() -> AsyncGenerator[DataStore, None]:
     from apscheduler.datastores.sqlalchemy import SQLAlchemyDataStore
 
     engine = create_async_engine(
-        "mysql+asyncmy://root:secret@localhost/testdb?charset=utf8mb4", future=True
+        "mysql+asyncmy://root:secret@localhost/testdb?charset=utf8mb4",
+        connect_args={"allow_public_key_retrieval": True},
+        future=True,
     )
     try:
         yield SQLAlchemyDataStore(engine, start_from_scratch=True)

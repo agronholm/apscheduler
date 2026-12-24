@@ -240,10 +240,10 @@ class CronTrigger(Trigger):
         requested = dateval.replace(tzinfo=None)
         # A local time inside a gap maps to no single instant: fold=0 applies the
         # offset from before the shift and fold=1 the one from after it, so the two
-        # timestamps bracket the transition. Local time never goes backwards as the
-        # timestamp advances, so bisect for the first instant whose local time is not
-        # before the requested one: that is the transition itself, and its local time
-        # is the first existing time after the gap.
+        # timestamps bracket the forward transition. Local time is increasing within
+        # this bracket, so bisect for the first instant whose local time is not before
+        # the requested one: that is the transition itself, and its local time is the
+        # first existing time after the gap.
         low, high = sorted(
             (
                 int(dateval.replace(fold=0).timestamp()),
@@ -287,11 +287,11 @@ class CronTrigger(Trigger):
                         fieldnum += 1
                     else:
                         # The value was swallowed by a forward DST shift, so move on to
-                        # the first time that does exist and re-evaluate this field
-                        # against it: the shift may only have covered the beginning of
-                        # the field's range, in which case the requested fire time still
-                        # exists further along in it
+                        # the first time that does exist and re-evaluate all fields.
+                        # The shift may cover only the beginning of the requested hour,
+                        # or it may cross midnight and invalidate earlier date fields.
                         next_time = self._first_existing_time(next_time)
+                        fieldnum = 0
                 else:
                     next_time, fieldnum = self._increment_field_value(
                         next_time, fieldnum

@@ -402,7 +402,7 @@ def test_dst_change(
     datetime comparison which would test for equality in the UTC timezone.
 
     """
-    timezone = ZoneInfo("US/Eastern")
+    timezone = ZoneInfo("America/New_York")
     start_time = start_time.replace(tzinfo=timezone, fold=start_time_fold)
     trigger = CronTrigger(timezone=timezone, start_time=start_time, **trigger_args)
     if serializer:
@@ -526,6 +526,25 @@ def test_dst_partial_gap(
         next_date = trigger.next()
         assert next_date == correct_next_date
         assert str(next_date) == str(correct_next_date)
+
+
+def test_dst_gap_rechecks_date_fields(serializer):
+    # Nuuk jumps from 23:00 on March 30 to 00:00 on March 31, so the
+    # missing hour must not cause the trigger to fire on the wrong date.
+    timezone = ZoneInfo("America/Nuuk")
+    trigger = CronTrigger(
+        day=30,
+        hour=23,
+        minute=0,
+        second=0,
+        start_time=datetime(2024, 3, 30, tzinfo=timezone),
+        timezone=timezone,
+    )
+    if serializer:
+        trigger = serializer.deserialize(serializer.serialize(trigger))
+
+    assert trigger.next() == datetime(2024, 4, 30, 23, tzinfo=timezone)
+    assert trigger.next() == datetime(2024, 5, 30, 23, tzinfo=timezone)
 
 
 def test_zero_value(timezone):

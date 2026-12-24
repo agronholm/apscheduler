@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from functools import partial
 from typing import Any, TypeAlias
 from uuid import UUID, uuid4
@@ -225,15 +225,16 @@ class Schedule:
 
     def __lt__(self, other: object) -> bool:
         if isinstance(other, Schedule):
-            # Sort by next_fire_time first, exhausted schedules last
-            if self.next_fire_time is not None and other.next_fire_time is not None:
+            # Sort by next_fire_time first, exhausted schedules last,
+            # breaking ties by schedule ID
+            if self.next_fire_time is None or other.next_fire_time is None:
+                if self.next_fire_time is not None:
+                    return True
+                elif other.next_fire_time is not None:
+                    return False
+            elif self.next_fire_time != other.next_fire_time:
                 return self.next_fire_time < other.next_fire_time
-            elif self.next_fire_time is None:
-                return False
-            elif other.next_fire_time is None:
-                return True
 
-            # In all other cases, sort by schedule ID
             return self.id < other.id
 
         return NotImplemented
@@ -310,7 +311,7 @@ class Job:
     metadata: MetadataType = attrs.field(validator=valid_metadata, factory=dict)
     created_at: datetime = attrs.field(
         converter=as_aware_datetime,
-        factory=partial(datetime.now, timezone.utc),
+        factory=partial(datetime.now, UTC),
         on_setattr=frozen,
     )
     acquired_by: str | None = attrs.field(default=None, repr=False)
@@ -393,7 +394,7 @@ class JobResult:
         exception: BaseException | None = None,
         return_value: Any = None,
     ) -> JobResult:
-        real_finished_at = finished_at or datetime.now(timezone.utc)
+        real_finished_at = finished_at or datetime.now(UTC)
         expires_at = real_finished_at + job.result_expiration_time
         return cls(
             job_id=job.id,
