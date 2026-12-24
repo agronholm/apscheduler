@@ -889,6 +889,9 @@ class BaseScheduler(metaclass=ABCMeta):
                 job._jobstore_alias = jobstore
                 jobstore_instance.add_job(job)
 
+        if data["jobs"] and self.state == STATE_RUNNING:
+            self.wakeup()
+
     @abstractmethod
     def wakeup(self):
         """

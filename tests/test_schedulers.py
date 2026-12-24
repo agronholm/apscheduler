@@ -738,6 +738,27 @@ Jobstore other:
 """
             )
 
+    @pytest.mark.parametrize("paused", [False, True])
+    def test_import_jobs_wakes_running_scheduler(self, scheduler, paused):
+        scheduler.start(paused=True)
+        scheduler.add_job(print, "date", run_date=datetime.now(timezone.utc) + timedelta(days=1))
+        buffer = StringIO()
+        scheduler.export_jobs(buffer)
+        scheduler.remove_all_jobs()
+        if not paused:
+            scheduler.resume()
+
+        scheduler.wakeup.reset_mock()
+        buffer.seek(0)
+        scheduler.import_jobs(buffer)
+
+        assert len(scheduler.get_jobs()) == 1
+        if paused:
+            scheduler.wakeup.assert_not_called()
+        else:
+            scheduler.wakeup.assert_called_once_with()
+        scheduler.shutdown()
+
     def test_export_import_jobs(self, scheduler):
         scheduler.start(paused=True)
         scheduler.add_job(
