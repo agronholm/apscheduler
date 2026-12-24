@@ -673,7 +673,10 @@ class SQLAlchemyDataStore(BaseExternalDataStore):
                                 ),
                             )
                         )
-                        .order_by(self._t_schedules.c.next_fire_time)
+                        .order_by(
+                            self._t_schedules.c.next_fire_time,
+                            self._t_schedules.c.id,
+                        )
                         .limit(limit)
                         .with_for_update(skip_locked=True)
                         .cte()
