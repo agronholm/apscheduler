@@ -4,6 +4,12 @@ Version history
 To find out how to migrate your application from a previous version of
 APScheduler, see the :doc:`migration section <migration>`.
 
+**UNRELEASED**
+
+- Fixed ``import_jobs()`` not waking up a running scheduler, so the imported jobs could
+  run late or be skipped as misfired
+  (`#1272 <https://github.com/agronholm/apscheduler/issues/1272>`_; PR by @M-Colley)
+
 **3.11.4**
 
 - Included job IDs in scheduler and executor log messages so adding, running,
