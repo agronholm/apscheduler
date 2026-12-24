@@ -9,6 +9,7 @@ APScheduler, see the :doc:`migration section <migration>`.
 - Fixed ``AsyncIOScheduler`` running the remaining run times of a coroutine job after
   ``shutdown()`` had cancelled it, if the job was submitted with several run times
   (``coalesce=False``)
+  (`#1280 <https://github.com/agronholm/apscheduler/pull/1280>`_; PR by @danielkangdev)
 
 **3.11.4**
 
