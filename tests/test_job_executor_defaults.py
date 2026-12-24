@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-from apscheduler import AsyncScheduler, Scheduler
+from apscheduler import AsyncScheduler, Scheduler, TaskDefaults
 from apscheduler.executors.async_ import AsyncJobExecutor
+from apscheduler.executors.thread import ThreadPoolJobExecutor
 
 
 def test_sync_scheduler_accepts_custom_executor_only_mapping() -> None:
@@ -29,12 +30,26 @@ def test_sync_default_executor_is_preserved_when_no_custom_mapping() -> None:
     assert scheduler.task_defaults.job_executor == "threadpool"
 
 
+def test_sync_default_executor_is_preserved_when_threadpool_is_in_custom_mapping() -> (
+    None
+):
+    scheduler = Scheduler(
+        job_executors={
+            "custom": AsyncJobExecutor(),
+            "threadpool": ThreadPoolJobExecutor(),
+        }
+    )
+
+    assert scheduler.task_defaults.job_executor == "threadpool"
+
+
 def test_explicit_task_default_is_not_overridden() -> None:
     """An explicitly chosen executor inside a custom mapping takes precedence."""
-    from apscheduler import TaskDefaults
-
     scheduler = Scheduler(
-        job_executors={"custom": AsyncJobExecutor()},
+        job_executors={
+            "threadpool": ThreadPoolJobExecutor(),
+            "custom": AsyncJobExecutor(),
+        },
         task_defaults=TaskDefaults(job_executor="custom"),
     )
 
