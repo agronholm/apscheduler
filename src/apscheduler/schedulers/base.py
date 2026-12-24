@@ -889,6 +889,11 @@ class BaseScheduler(metaclass=ABCMeta):
                 job._jobstore_alias = jobstore
                 jobstore_instance.add_job(job)
 
+        # An imported job can be due before the scheduler next wakes up on its
+        # own, so tell it to look, the same way `_real_add_job()` does (#1272).
+        if self.state == STATE_RUNNING:
+            self.wakeup()
+
     @abstractmethod
     def wakeup(self):
         """
