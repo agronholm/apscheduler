@@ -83,6 +83,13 @@ APScheduler, see the :doc:`migration section <migration>`.
   passed.
   (`#1284 <https://github.com/agronholm/apscheduler/pull/1284>`_; PR by @Bembaby and
   @lllleolin-max)
+- Fixed combining triggers comparing local clock times instead of absolute instants,
+  which could skip or duplicate runs in ``OrTrigger`` and incorrectly match or discard
+  runs in ``AndTrigger`` around daylight saving time transitions, and fixed
+  ``AndTrigger`` skipping matching fire times when combining three or more triggers, due
+  to advancing more than just the trigger(s) that produced the earliest fire time
+  (`#1137 <https://github.com/agronholm/apscheduler/pull/1137>`_; PR by @Kuang-xianxin
+  and @mmporong)
 - Fixed ``SQLAlchemyDataStore`` and ``MongoDBDataStore`` not acquiring any jobs of other
   tasks when enough jobs were waiting on a task that had reached its
   ``max_running_jobs`` limit
