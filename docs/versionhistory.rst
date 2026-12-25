@@ -38,13 +38,6 @@ APScheduler, see the :doc:`migration section <migration>`.
   (`#1131 <https://github.com/agronholm/apscheduler/issues/1131>`_; PR by @afonsojanu)
 - Fixed ``CalendarIntervalTrigger`` skipping valid dates or shifting subsequent run dates
   when a nonexistent local time normalizes past midnight during a forward DST shift
-- Fixed combining triggers comparing local clock times instead of absolute instants,
-  which could skip or duplicate runs in ``OrTrigger`` and incorrectly match or discard
-  runs in ``AndTrigger`` around daylight saving time transitions, and fixed
-  ``AndTrigger`` skipping matching fire times when combining three or more triggers, due
-  to advancing more than just the trigger(s) that produced the earliest fire time
-  (`#1137 <https://github.com/agronholm/apscheduler/pull/1137>`_; PR by @Kuang-xianxin
-  and @mmporong)
 - Fixed ``CronTrigger`` raising an unhelpful ``IndexError`` instead of a descriptive
   ``ValueError`` when given a numeric ``day_of_week`` value outside the 0–7 range
   (`#1130 <https://github.com/agronholm/apscheduler/pull/1130>`_; PR by @nikolauspschuetz)
@@ -90,6 +83,13 @@ APScheduler, see the :doc:`migration section <migration>`.
   passed.
   (`#1284 <https://github.com/agronholm/apscheduler/pull/1284>`_; PR by @Bembaby and
   @lllleolin-max)
+- Fixed combining triggers comparing local clock times instead of absolute instants,
+  which could skip or duplicate runs in ``OrTrigger`` and incorrectly match or discard
+  runs in ``AndTrigger`` around daylight saving time transitions, and fixed
+  ``AndTrigger`` skipping matching fire times when combining three or more triggers, due
+  to advancing more than just the trigger(s) that produced the earliest fire time
+  (`#1137 <https://github.com/agronholm/apscheduler/pull/1137>`_; PR by @Kuang-xianxin
+  and @mmporong)
 
 **4.0.0a6**
 
