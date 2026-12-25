@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
@@ -59,6 +59,28 @@ def test_repr(timezone, serializer):
         "microseconds=123525, start_time='2020-05-15 12:55:32.954032+02:00', "
         "end_time='2020-06-04 16:18:49.306942+02:00')"
     )
+
+
+@pytest.mark.parametrize(
+    "tz", [UTC, timezone(timedelta(hours=1))], ids=["utc", "fixed-offset"]
+)
+def test_datetime_max_boundary_returns_none(tz):
+    start_time = datetime(9999, 12, 31, 23, 59, 59, tzinfo=tz)
+    trigger = IntervalTrigger(seconds=1, start_time=start_time)
+
+    assert trigger.next() == start_time
+    assert trigger.next() is None
+    # Once exhausted, subsequent calls keep returning None without raising.
+    assert trigger.next() is None
+
+
+def test_normal_interval_sequence_unaffected():
+    start_time = datetime(2020, 5, 16, tzinfo=UTC)
+    trigger = IntervalTrigger(seconds=1, start_time=start_time)
+
+    assert trigger.next() == start_time
+    assert trigger.next() == start_time + timedelta(seconds=1)
+    assert trigger.next() == start_time + timedelta(seconds=2)
 
 
 @pytest.mark.parametrize(
