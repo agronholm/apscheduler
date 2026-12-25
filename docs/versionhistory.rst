@@ -9,7 +9,7 @@ APScheduler, see the :doc:`migration section <migration>`.
 - Fixed ``BaseScheduler.get_job()``, ``modify_job()``, ``pause_job()``,
   ``reschedule_job()`` and ``resume_job()`` ignoring the ``jobstore`` argument for
   pending jobs before the scheduler has been started
-  (PR by @estevecastells)
+  (`#1286 <https://github.com/agronholm/apscheduler/pull/1286>`_; PR by @estevecastells)
 
 **3.11.4**
 
