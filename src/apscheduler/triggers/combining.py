@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from abc import abstractmethod
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import attrs
@@ -148,7 +148,7 @@ class OrTrigger(BaseCombiningTrigger):
         # Find out the earliest of the fire times
         earliest_time: datetime | None = min(
             (fire_time for fire_time in self._next_fire_times if fire_time is not None),
-            key=lambda fire_time: fire_time.astimezone(timezone.utc),
+            key=lambda fire_time: fire_time.astimezone(UTC),
             default=None,
         )
         if earliest_time is not None:
