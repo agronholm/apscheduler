@@ -83,7 +83,8 @@ APScheduler, see the :doc:`migration section <migration>`.
   causing them to leak to other schedulers and task IDs. As a result, configuring a
   decorated callable under another task ID no longer changes which task is used when the
   callable itself is passed to ``add_job()`` or ``add_schedule()``.
-  (`#1150 <https://github.com/agronholm/apscheduler/pull/1150>`_; PR by @lllleolin-max)
+  (`#1284 <https://github.com/agronholm/apscheduler/pull/1284>`_; PR by @Bembaby and
+  @lllleolin-max)
 
 **4.0.0a6**
 
