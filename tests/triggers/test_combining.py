@@ -103,6 +103,29 @@ class TestAndTrigger:
         assert trigger.next() == start_time + timedelta(seconds=50)
         assert trigger.next() is None
 
+    def test_only_earliest_instant_advances(self, timezone, serializer):
+        first_two = datetime(2024, 10, 27, 2, tzinfo=timezone)
+        second_two = first_two.replace(fold=1)
+        # The first and second 02:00 have equal local times but are an hour apart, so
+        # only the first trigger may advance
+        trigger = AndTrigger(
+            [
+                OrTrigger(
+                    [DateTrigger(first_two), DateTrigger(second_two.replace(second=30))]
+                ),
+                DateTrigger(second_two),
+                DateTrigger(second_two.replace(second=40)),
+            ],
+            threshold=60,
+        )
+        if serializer:
+            trigger = serializer.deserialize(serializer.serialize(trigger))
+
+        result = trigger.next()
+        assert result is not None
+        assert result.timestamp() == second_two.timestamp()
+        assert trigger.next() is None
+
     def test_max_iterations(self, timezone, serializer):
         start_time = datetime(2020, 5, 16, 14, 17, 30, 254212, tzinfo=timezone)
         trigger = AndTrigger(
