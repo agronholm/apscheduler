@@ -323,7 +323,10 @@ class AsyncScheduler:
         * ``misfire_grace_time``: ``None``
         * ``max_running_jobs``: 1
 
-        When updating a task, any options not explicitly passed will remain the same.
+        When updating a task, any options not explicitly passed will remain the same,
+        except that if a callable decorated with :func:`@task <task>` is passed as the
+        first argument, the options set in the decorator override those of the existing
+        task.
 
         If a callable is passed as the first argument, its fully qualified name will be
         used as the task ID.
