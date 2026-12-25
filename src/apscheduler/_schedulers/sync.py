@@ -69,7 +69,12 @@ class Scheduler:
         if task_defaults is None:
             task_defaults = TaskDefaults()
 
-        if task_defaults.job_executor is unset:
+        # Keep the blocking wrapper's historical threadpool default when
+        # it is available. Otherwise let AsyncScheduler use the first executor
+        # from the caller's custom mapping.
+        if task_defaults.job_executor is unset and (
+            not job_executors or "threadpool" in job_executors
+        ):
             task_defaults.job_executor = "threadpool"
 
         async_scheduler = AsyncScheduler(
