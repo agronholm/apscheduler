@@ -225,6 +225,41 @@ class CronTrigger(Trigger):
 
         return datetime(**values, tzinfo=self.timezone, fold=dateval.fold)
 
+    def _first_existing_time(self, dateval: datetime) -> datetime:
+        """
+        Return the earliest local time at or after the given one that exists in this
+        trigger's time zone, thus stepping over any gap left behind by a forward DST
+        shift.
+
+        :return: ``dateval`` itself if it already exists, otherwise the first existing
+            local time after it
+        """
+        if time_exists(dateval):
+            return dateval
+
+        requested = dateval.replace(tzinfo=None)
+        # A local time inside a gap maps to no single instant: fold=0 applies the
+        # offset from before the shift and fold=1 the one from after it, so the two
+        # timestamps bracket the forward transition. Local time is increasing within
+        # this bracket, so bisect for the first instant whose local time is not before
+        # the requested one: that is the transition itself, and its local time is the
+        # first existing time after the gap.
+        low, high = sorted(
+            (
+                int(dateval.replace(fold=0).timestamp()),
+                int(dateval.replace(fold=1).timestamp()),
+            )
+        )
+        while low < high:
+            mid = (low + high) // 2
+            local = datetime.fromtimestamp(mid, self.timezone).replace(tzinfo=None)
+            if local >= requested:
+                high = mid
+            else:
+                low = mid + 1
+
+        return datetime.fromtimestamp(low, self.timezone)
+
     def next(self) -> datetime | None:
         if self._last_fire_time:
             next_time = datetime.fromtimestamp(
@@ -251,10 +286,12 @@ class CronTrigger(Trigger):
                     if time_exists(next_time):
                         fieldnum += 1
                     else:
-                        # skip non-existent date
-                        next_time, fieldnum = self._increment_field_value(
-                            next_time, fieldnum
-                        )
+                        # The value was swallowed by a forward DST shift, so move on to
+                        # the first time that does exist and re-evaluate all fields.
+                        # The shift may cover only the beginning of the requested hour,
+                        # or it may cross midnight and invalidate earlier date fields.
+                        next_time = self._first_existing_time(next_time)
+                        fieldnum = 0
                 else:
                     next_time, fieldnum = self._increment_field_value(
                         next_time, fieldnum
