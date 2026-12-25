@@ -345,6 +345,7 @@ class AsyncScheduler:
         """
         func_ref: str | None = None
         task: Task | None = None
+        func_ref_from_task = False
         if callable(func_or_task_id):
             task_params = get_task_params(func_or_task_id)
             if task_params.id is unset:
@@ -354,6 +355,7 @@ class AsyncScheduler:
                 func = func_or_task_id
         elif isinstance(func_or_task_id, Task):
             func_ref = func_or_task_id.func
+            func_ref_from_task = True
             task_params = TaskParameters(
                 id=func_or_task_id.id,
                 job_executor=func_or_task_id.job_executor,
@@ -415,6 +417,7 @@ class AsyncScheduler:
                 pass
 
         modified = False
+        discard_cached_callable = False
         try:
             task = task or await self.data_store.get_task(cast(str, task_params.id))
         except TaskLookupError:
@@ -429,8 +432,9 @@ class AsyncScheduler:
             modified = True
         else:
             changes: dict[str, Any] = {}
-            if func is not unset and task.func != func_ref:
+            if (func is not unset or func_ref_from_task) and task.func != func_ref:
                 changes["func"] = func_ref
+                discard_cached_callable = func_ref_from_task and func is unset
 
             if task_params.job_executor != task.job_executor:
                 changes["job_executor"] = task_params.job_executor
@@ -450,6 +454,10 @@ class AsyncScheduler:
 
         if modified:
             await self.data_store.add_task(task)
+            if discard_cached_callable:
+                # Resolve the new reference on the next execution rather than
+                # keeping the callable cached for the previous reference.
+                self._task_callables.pop(task.id, None)
 
         return task
 
