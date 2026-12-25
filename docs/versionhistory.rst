@@ -17,7 +17,8 @@ APScheduler, see the :doc:`migration section <migration>`.
   URLs specifying it are switched to the ``sqlite3`` driver, with a warning
 - Bumped up the CBOR serializer's ``cbor2`` dependency to v6.0+
 - Fixed ``max_jitter`` scheduling jobs at the wrong time, or past the next fire time,
-  across DST transitions (PR by @FullerPing)
+  across DST transitions
+  (`#1283 <https://github.com/agronholm/apscheduler/pull/1283>`_; PR by @FullerPing)
 - Dropped support for Python 3.9 and 3.10
 - Fixed an issue where ``CronTrigger`` does not convert ``start_time`` to ``self.timezone``
   (`#1061 <https://github.com/agronholm/apscheduler/issues/1061>`_; PR by @jonasitzmann)
