@@ -4,6 +4,13 @@ Version history
 To find out how to migrate your application from a previous version of
 APScheduler, see the :doc:`migration section <migration>`.
 
+**UNRELEASED**
+
+- Fixed ``BaseScheduler.get_job()``, ``modify_job()``, ``pause_job()``,
+  ``reschedule_job()`` and ``resume_job()`` ignoring the ``jobstore`` argument for
+  pending jobs before the scheduler has been started
+  (`#1286 <https://github.com/agronholm/apscheduler/pull/1286>`_; PR by @estevecastells)
+
 **3.11.4**
 
 - Included job IDs in scheduler and executor log messages so adding, running,

@@ -543,6 +543,26 @@ class TestBaseScheduler:
         assert event.code == EVENT_JOB_MODIFIED
         assert event.jobstore == (None if pending else "default")
 
+    def test_modify_pending_job_jobstore(self, scheduler):
+        job1 = scheduler.add_job(
+            lambda: None, "interval", seconds=1, id="job1", name="first"
+        )
+        with pytest.raises(JobLookupError):
+            scheduler.modify_job("job1", "other", name="changed")
+        assert job1.name == "first"
+
+        job2 = scheduler.add_job(
+            lambda: None,
+            "interval",
+            seconds=1,
+            id="job1",
+            name="second",
+            jobstore="other",
+        )
+        scheduler.modify_job("job1", "other", name="updated")
+        assert job1.name == "first"
+        assert job2.name == "updated"
+
     def test_reschedule_job(self, scheduler):
         scheduler.modify_job = MagicMock()
         trigger = MagicMock(get_next_fire_time=lambda previous, now: 1)
@@ -587,6 +607,43 @@ class TestBaseScheduler:
                 "foo", "bar", next_run_time=next_fire_time
             )
 
+    @pytest.mark.parametrize("dead_job", [True, False], ids=["dead job", "live job"])
+    def test_resume_pending_job_jobstore(self, scheduler, timezone, dead_job):
+        expected_run_time = localize(datetime(2025, 1, 1), timezone)
+        job1 = scheduler.add_job(
+            lambda: None,
+            "date",
+            run_date=expected_run_time,
+            id="job1",
+            next_run_time=None,
+        )
+        if dead_job:
+            job2 = scheduler.add_job(
+                lambda: None,
+                DummyTrigger(),
+                id="job1",
+                next_run_time=None,
+                jobstore="other",
+            )
+        else:
+            job2 = scheduler.add_job(
+                lambda: None,
+                "date",
+                run_date=expected_run_time,
+                id="job1",
+                next_run_time=None,
+                jobstore="other",
+            )
+
+        scheduler.resume_job("job1", "other")
+        if dead_job:
+            assert scheduler.get_job("job1", "other") is None
+            assert scheduler.get_job("job1", "default") is job1
+            assert job1.next_run_time is None
+        else:
+            assert job2.next_run_time == expected_run_time
+            assert job1.next_run_time is None
+
     @pytest.mark.parametrize(
         "scheduler_started", [True, False], ids=["running", "stopped"]
     )
@@ -625,6 +682,29 @@ class TestBaseScheduler:
 
     def test_get_job_nonexistent_jobstore(self, scheduler):
         assert scheduler.get_job("foo", "bar") is None
+
+    @pytest.mark.parametrize(
+        "scheduler_started", [True, False], ids=["running", "stopped"]
+    )
+    def test_get_job_jobstore(self, scheduler, scheduler_started):
+        scheduler.add_jobstore(MemoryJobStore(), "default")
+        scheduler.add_jobstore(MemoryJobStore(), "other")
+        job1 = scheduler.add_job(lambda: None, "interval", seconds=1, id="job1")
+        job2 = scheduler.add_job(
+            lambda: None, "interval", seconds=1, id="job2", jobstore="other"
+        )
+        job3 = scheduler.add_job(
+            lambda: None, "interval", seconds=1, id="job1", jobstore="other"
+        )
+        if scheduler_started:
+            scheduler.start(paused=True)
+
+        assert scheduler.get_job("job2", "default") is None
+        assert scheduler.get_job("job1", "default") is job1
+        assert scheduler.get_job("job1", "other") is job3
+        assert scheduler.get_job("job2", "other") is job2
+        assert scheduler.get_job("job1") is job1
+        assert scheduler.get_job("job2") is job2
 
     @pytest.mark.parametrize("start_scheduler", [True, False])
     @pytest.mark.parametrize(
