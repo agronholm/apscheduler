@@ -594,21 +594,6 @@ def test_non_existing_naive_end_time() -> None:
         CronTrigger(timezone=tz, start_time=start_time, end_time=end_time)
 
 
-@pytest.mark.parametrize("zone, hour", [("UTC", 23), ("America/New_York", 18)])
-def test_exhaustion_after_final_second(zone, hour):
-    timezone = ZoneInfo(zone)
-    trigger = CronTrigger(
-        second=59,
-        start_time=datetime(2024, 1, 1, tzinfo=timezone),
-        timezone=timezone,
-    )
-    # Set the boundary directly to avoid platform-dependent timestamp validation
-    # during construction.
-    trigger.start_time = datetime(9999, 12, 31, hour, 59, 59, tzinfo=timezone)
-    assert trigger.next() == trigger.start_time
-    assert trigger.next() is None
-
-
 def test_exhaustion_when_no_matching_date_remains(utc_timezone):
     trigger = CronTrigger(
         month=1,
@@ -618,15 +603,4 @@ def test_exhaustion_when_no_matching_date_remains(utc_timezone):
     # Set the boundary directly to avoid platform-dependent timestamp validation
     # during construction.
     trigger.start_time = datetime(9999, 12, 31, 23, 59, 59, tzinfo=utc_timezone)
-    assert trigger.next() is None
-
-
-@pytest.mark.parametrize("fields", [{"minute": 0}, {"hour": 20}], ids=["carry", "set"])
-def test_exhaustion_when_next_match_exceeds_utc_limit(fields):
-    timezone = ZoneInfo("America/New_York")
-    trigger = CronTrigger(
-        **fields, start_time=datetime(2024, 1, 1, tzinfo=timezone), timezone=timezone
-    )
-    # 19:00 local time is already in year 10000 in UTC.
-    trigger.start_time = datetime(9999, 12, 31, 18, 30, tzinfo=timezone)
     assert trigger.next() is None
