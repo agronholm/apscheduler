@@ -223,6 +223,18 @@ class TestAsyncScheduler:
                 assert isinstance(event, TaskUpdated)
                 assert event.task_id == "mytask"
 
+    @pytest.mark.parametrize(
+        "metadata", [{1: "number", "1": "text"}, {"nested": [{1: "number"}]}]
+    )
+    async def test_configure_task_rejects_non_string_metadata_keys(
+        self, metadata: dict[Any, Any]
+    ) -> None:
+        async with AsyncScheduler() as scheduler:
+            with pytest.raises(ValueError, match=r"has a non-string key \(1\)"):
+                await scheduler.configure_task("mytask", metadata=metadata)
+
+            assert await scheduler.get_tasks() == []
+
     async def test_configure_task_from_task_object(self) -> None:
         # Passing a Task object must preserve its callable reference; otherwise
         # the task is stored with func=None and jobs fail to look up the
@@ -249,6 +261,34 @@ class TestAsyncScheduler:
             assert tasks[0].max_running_jobs == 3
             assert tasks[0].misfire_grace_time == timedelta(seconds=6)
             assert tasks[0].job_executor == "threadpool"
+
+    async def test_configure_task_preserves_decorator_params(self) -> None:
+        @task(max_running_jobs=2, metadata={"declared": True})
+        def taskfunc() -> None:
+            pass
+
+        async with AsyncScheduler() as scheduler:
+            await scheduler.configure_task(
+                "first", func=taskfunc, max_running_jobs=4, metadata={"first": True}
+            )
+
+        task_defaults = TaskDefaults(job_executor="threadpool", misfire_grace_time=8)
+        async with AsyncScheduler(task_defaults=task_defaults) as scheduler:
+            second = await scheduler.configure_task("second", func=taskfunc)
+            assert second.job_executor == "threadpool"
+            assert second.max_running_jobs == 2
+            assert second.misfire_grace_time == timedelta(seconds=8)
+            assert second.metadata == {"declared": True}
+
+    async def test_configure_task_preserves_decorator_id(self) -> None:
+        @task(id="declared")
+        def taskfunc() -> None:
+            pass
+
+        async with AsyncScheduler() as scheduler:
+            await scheduler.configure_task("alias", func=taskfunc)
+            configured_task = await scheduler.configure_task(taskfunc)
+            assert configured_task.id == "declared"
 
     async def test_configure_local_task_with_decorator(self) -> None:
         @task(
@@ -852,6 +892,50 @@ class TestAsyncScheduler:
             assert task.misfire_grace_time == MISFIRE_GRACE_TIME
             assert task.max_running_jobs == MAX_RUNNING_JOBS
             assert task.metadata == METADATA
+
+    async def test_callable_not_rewriting_task_config(
+        self, raw_datastore: DataStore
+    ) -> None:
+        async with AsyncScheduler(data_store=raw_datastore) as scheduler:
+            configured_task = await scheduler.configure_task(
+                dummy_async_job,
+                job_executor="threadpool",
+                misfire_grace_time=10,
+                max_running_jobs=5,
+                metadata={"key": "value"},
+            )
+
+            await scheduler.add_job(dummy_async_job)
+            await scheduler.add_schedule(dummy_async_job, IntervalTrigger(hours=1))
+            await scheduler.configure_task(dummy_async_job, metadata={"other": 1})
+
+            task = await scheduler.data_store.get_task(configured_task.id)
+            assert task.job_executor == "threadpool"
+            assert task.misfire_grace_time == timedelta(seconds=10)
+            assert task.max_running_jobs == 5
+            assert task.metadata == {"key": "value", "other": 1}
+
+            jobs = await scheduler.get_jobs()
+            assert jobs[0].executor == "threadpool"
+
+            schedules = await scheduler.get_schedules()
+            assert schedules[0].job_executor == "threadpool"
+            assert schedules[0].misfire_grace_time == timedelta(seconds=10)
+
+    async def test_decorator_not_rewriting_task_config(self) -> None:
+        @task(id="mytask", max_running_jobs=1, metadata={"key": "declared"})
+        def taskfunc() -> None:
+            pass
+
+        async with AsyncScheduler() as scheduler:
+            await scheduler.configure_task(
+                taskfunc, max_running_jobs=4, metadata={"key": "explicit"}
+            )
+            await scheduler.add_job(taskfunc)
+
+            configured_task = await scheduler.data_store.get_task("mytask")
+            assert configured_task.max_running_jobs == 4
+            assert configured_task.metadata == {"key": "explicit"}
 
     async def test_contextvars(self, mocker: MockerFixture, timezone: ZoneInfo) -> None:
         def check_contextvars() -> None:
