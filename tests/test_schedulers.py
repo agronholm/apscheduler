@@ -919,20 +919,20 @@ class TestAsyncScheduler:
             assert schedules[0].job_executor == "threadpool"
             assert schedules[0].misfire_grace_time == timedelta(seconds=10)
 
-    async def test_decorator_overrides_existing_task_config(self) -> None:
-        @task(id="mytask", max_running_jobs=1)
+    async def test_decorator_not_rewriting_task_config(self) -> None:
+        @task(id="mytask", max_running_jobs=1, metadata={"key": "declared"})
         def taskfunc() -> None:
             pass
 
         async with AsyncScheduler() as scheduler:
             await scheduler.configure_task(
-                taskfunc, max_running_jobs=4, misfire_grace_time=10
+                taskfunc, max_running_jobs=4, metadata={"key": "explicit"}
             )
             await scheduler.add_job(taskfunc)
 
             configured_task = await scheduler.data_store.get_task("mytask")
-            assert configured_task.max_running_jobs == 1
-            assert configured_task.misfire_grace_time == timedelta(seconds=10)
+            assert configured_task.max_running_jobs == 4
+            assert configured_task.metadata == {"key": "explicit"}
 
     async def test_contextvars(self, mocker: MockerFixture, timezone: ZoneInfo) -> None:
         def check_contextvars() -> None:

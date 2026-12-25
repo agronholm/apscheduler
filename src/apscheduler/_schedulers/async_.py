@@ -316,17 +316,15 @@ class AsyncScheduler:
         """
         Add or update a :ref:`task <task>` definition.
 
-        Any options not explicitly passed to this method will use their default values
-        (from ``task_defaults``) when a new task is created:
+        Any options not explicitly passed to this method will use the values set via the
+        :func:`@task <task>` decorator, or their default values (from ``task_defaults``)
+        when a new task is created:
 
         * ``job_executor``: the value of ``default_job_executor`` scheduler attribute
         * ``misfire_grace_time``: ``None``
         * ``max_running_jobs``: 1
 
-        When updating a task, any options not explicitly passed will remain the same,
-        except that if a callable decorated with :func:`@task <task>` is passed as the
-        first argument, the options set in the decorator override those of the existing
-        task.
+        When updating a task, any options not explicitly passed will remain the same.
 
         If a callable is passed as the first argument, its fully qualified name will be
         used as the task ID.
@@ -354,11 +352,6 @@ class AsyncScheduler:
 
             if func is unset:
                 func = func_or_task_id
-
-            try:
-                task = await self.data_store.get_task(cast(str, task_params.id))
-            except TaskLookupError:
-                pass
         elif isinstance(func_or_task_id, Task):
             func_ref = func_or_task_id.func
             task_params = TaskParameters(
@@ -369,8 +362,19 @@ class AsyncScheduler:
                 metadata=func_or_task_id.metadata,
             )
         elif isinstance(func_or_task_id, str) and func_or_task_id:
+            task_params = get_task_params(func) if callable(func) else TaskParameters()
+            task_params.id = func_or_task_id
+        else:
+            raise TypeError(
+                "func_or_task_id must be either a task, its identifier or a callable"
+            )
+
+        assert task_params.id
+
+        # The settings of an existing task take precedence over the decorator's
+        if not isinstance(func_or_task_id, Task):
             try:
-                task = await self.data_store.get_task(func_or_task_id)
+                task = await self.data_store.get_task(cast(str, task_params.id))
                 task_params = TaskParameters(
                     id=task.id,
                     job_executor=task.job_executor,
@@ -379,16 +383,7 @@ class AsyncScheduler:
                     metadata=task.metadata,
                 )
             except TaskLookupError:
-                task_params = (
-                    get_task_params(func) if callable(func) else TaskParameters()
-                )
-                task_params.id = func_or_task_id
-        else:
-            raise TypeError(
-                "func_or_task_id must be either a task, its identifier or a callable"
-            )
-
-        assert task_params.id
+                pass
 
         # Apply any settings passed directly to this function as arguments
         if job_executor is not unset:
@@ -398,22 +393,18 @@ class AsyncScheduler:
         if misfire_grace_time is not unset:
             task_params.misfire_grace_time = misfire_grace_time
 
-        # Fill in unset values from the existing task, or the defaults if there is none
-        fallback = task or self.task_defaults
+        # Fill in unset values with the defaults
         if task_params.job_executor is unset:
-            task_params.job_executor = fallback.job_executor
+            task_params.job_executor = self.task_defaults.job_executor
         if task_params.max_running_jobs is unset:
-            task_params.max_running_jobs = fallback.max_running_jobs
+            task_params.max_running_jobs = self.task_defaults.max_running_jobs
         if task_params.misfire_grace_time is unset:
-            task_params.misfire_grace_time = fallback.misfire_grace_time
+            task_params.misfire_grace_time = self.task_defaults.misfire_grace_time
 
-        # Merge the metadata from the defaults, existing task, task definition and
-        # explicitly passed metadata
+        # Merge the metadata from the defaults, task definition and explicitly passed
+        # metadata
         task_params.metadata = merge_metadata(
-            self.task_defaults.metadata,
-            task.metadata if task else unset,
-            task_params.metadata,
-            metadata,
+            self.task_defaults.metadata, task_params.metadata, metadata
         )
 
         if callable(func):

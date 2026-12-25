@@ -75,11 +75,12 @@ APScheduler, see the :doc:`migration section <migration>`.
   producing nonexistent times or incorrect elapsed intervals and end-time boundaries
   (`#1144 <https://github.com/agronholm/apscheduler/issues/1144>`_; PR by @LindseyZ1205)
 - Fixed ``add_job()``, ``add_schedule()`` and ``configure_task()`` resetting the
-  settings of an existing task to the defaults when passed a callable, and modifying the
-  parameters set by the ``@task`` decorator, which leaked them to other schedulers and
-  task IDs. As a result, changes to the scheduler's task defaults no longer override the
-  settings of existing tasks, and configuring a decorated callable under another task ID
-  no longer changes which task is used when the callable itself is passed.
+  settings of an existing task when passed a callable, and modifying the parameters set
+  by the ``@task`` decorator, which leaked them to other schedulers and task IDs. As a
+  result, changes to the scheduler's task defaults or the decorator's parameters no
+  longer override the settings of existing tasks, and configuring a decorated callable
+  under another task ID no longer changes which task is used when the callable itself is
+  passed.
   (`#1284 <https://github.com/agronholm/apscheduler/pull/1284>`_; PR by @Bembaby and
   @lllleolin-max)
 
