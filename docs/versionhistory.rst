@@ -90,9 +90,6 @@ APScheduler, see the :doc:`migration section <migration>`.
   to advancing more than just the trigger(s) that produced the earliest fire time
   (`#1137 <https://github.com/agronholm/apscheduler/pull/1137>`_; PR by @Kuang-xianxin
   and @mmporong)
-- Fixed ``CronTrigger`` raising an exception instead of returning ``None`` when no
-  matching fire time remains within the maximum supported year
-  (`#1172 <https://github.com/agronholm/apscheduler/pull/1172>`_; PR by @jipeng6036-del)
 
 **4.0.0a6**
 
