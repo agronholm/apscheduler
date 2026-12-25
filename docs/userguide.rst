@@ -316,6 +316,7 @@ of any "parent" object according to the following rules:
 
   #. Parameters passed directly to :meth:`~AsyncScheduler.configure_task`
   #. Parameters bound to the target function via :func:`@task <task>`
+  #. The settings of the existing task, if the task has already been configured
   #. The scheduler's task defaults
 * Schedules inherit settings from the their respective tasks
 * Jobs created from schedules inherit the settings from their parent schedules

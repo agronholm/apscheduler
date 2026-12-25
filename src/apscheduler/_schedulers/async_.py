@@ -351,6 +351,11 @@ class AsyncScheduler:
 
             if func is unset:
                 func = func_or_task_id
+
+            try:
+                task = await self.data_store.get_task(cast(str, task_params.id))
+            except TaskLookupError:
+                pass
         elif isinstance(func_or_task_id, Task):
             func_ref = func_or_task_id.func
             task_params = TaskParameters(
@@ -390,18 +395,22 @@ class AsyncScheduler:
         if misfire_grace_time is not unset:
             task_params.misfire_grace_time = misfire_grace_time
 
-        # Fill in unset values with the defaults
+        # Fill in unset values from the existing task, or the defaults if there is none
+        fallback = task or self.task_defaults
         if task_params.job_executor is unset:
-            task_params.job_executor = self.task_defaults.job_executor
+            task_params.job_executor = fallback.job_executor
         if task_params.max_running_jobs is unset:
-            task_params.max_running_jobs = self.task_defaults.max_running_jobs
+            task_params.max_running_jobs = fallback.max_running_jobs
         if task_params.misfire_grace_time is unset:
-            task_params.misfire_grace_time = self.task_defaults.misfire_grace_time
+            task_params.misfire_grace_time = fallback.misfire_grace_time
 
-        # Merge the metadata from the defaults, task definition and explicitly passed
-        # metadata
+        # Merge the metadata from the defaults, existing task, task definition and
+        # explicitly passed metadata
         task_params.metadata = merge_metadata(
-            self.task_defaults.metadata, task_params.metadata, metadata
+            self.task_defaults.metadata,
+            task.metadata if task else unset,
+            task_params.metadata,
+            metadata,
         )
 
         if callable(func):

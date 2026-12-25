@@ -862,6 +862,35 @@ class TestAsyncScheduler:
             assert task.max_running_jobs == MAX_RUNNING_JOBS
             assert task.metadata == METADATA
 
+    async def test_callable_not_rewriting_task_config(
+        self, raw_datastore: DataStore
+    ) -> None:
+        async with AsyncScheduler(data_store=raw_datastore) as scheduler:
+            configured_task = await scheduler.configure_task(
+                dummy_async_job,
+                job_executor="threadpool",
+                misfire_grace_time=10,
+                max_running_jobs=5,
+                metadata={"key": "value"},
+            )
+
+            await scheduler.add_job(dummy_async_job)
+            await scheduler.add_schedule(dummy_async_job, IntervalTrigger(hours=1))
+            await scheduler.configure_task(dummy_async_job, metadata={"other": 1})
+
+            task = await scheduler.data_store.get_task(configured_task.id)
+            assert task.job_executor == "threadpool"
+            assert task.misfire_grace_time == timedelta(seconds=10)
+            assert task.max_running_jobs == 5
+            assert task.metadata == {"key": "value", "other": 1}
+
+            jobs = await scheduler.get_jobs()
+            assert jobs[0].executor == "threadpool"
+
+            schedules = await scheduler.get_schedules()
+            assert schedules[0].job_executor == "threadpool"
+            assert schedules[0].misfire_grace_time == timedelta(seconds=10)
+
     async def test_contextvars(self, mocker: MockerFixture, timezone: ZoneInfo) -> None:
         def check_contextvars() -> None:
             assert current_async_scheduler.get() is scheduler

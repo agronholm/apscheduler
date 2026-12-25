@@ -74,6 +74,9 @@ APScheduler, see the :doc:`migration section <migration>`.
 - Fixed ``IntervalTrigger`` using wall-clock arithmetic across DST transitions,
   producing nonexistent times or incorrect elapsed intervals and end-time boundaries
   (`#1144 <https://github.com/agronholm/apscheduler/issues/1144>`_; PR by @LindseyZ1205)
+- Fixed ``add_job()``, ``add_schedule()`` and ``configure_task()`` resetting the
+  settings of an existing task to the defaults when passed a callable
+  (PR by @Bembaby)
 
 **4.0.0a6**
 
