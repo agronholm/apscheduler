@@ -71,8 +71,6 @@ APScheduler, see the :doc:`migration section <migration>`.
 - Fixed ``PsycopgEventBroker`` re-publishing the previous event on every idle keepalive
   interval instead of sending ``SELECT 1``
   (`#1246 <https://github.com/agronholm/apscheduler/pull/1246>`_; PR by @cosmoh8sgrass)
-- Fixed serializers rejecting ``datetime.timezone`` (including ``datetime.UTC``) values
-  (`#1216 <https://github.com/agronholm/apscheduler/pull/1216>`_; PR by @feiiiiii5)
 - Fixed ``IntervalTrigger`` using wall-clock arithmetic across DST transitions,
   producing nonexistent times or incorrect elapsed intervals and end-time boundaries
   (`#1144 <https://github.com/agronholm/apscheduler/issues/1144>`_; PR by @LindseyZ1205)
@@ -92,6 +90,8 @@ APScheduler, see the :doc:`migration section <migration>`.
   to advancing more than just the trigger(s) that produced the earliest fire time
   (`#1137 <https://github.com/agronholm/apscheduler/pull/1137>`_; PR by @Kuang-xianxin
   and @mmporong)
+- Fixed serializers rejecting ``datetime.timezone`` (including ``datetime.UTC``) values
+  (`#1216 <https://github.com/agronholm/apscheduler/pull/1216>`_; PR by @feiiiiii5)
 
 **4.0.0a6**
 
