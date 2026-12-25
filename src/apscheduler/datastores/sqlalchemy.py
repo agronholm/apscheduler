@@ -880,155 +880,182 @@ class SQLAlchemyDataStore(BaseExternalDataStore):
                 async with self._begin_transaction() as conn:
                     now = datetime.now(UTC)
                     acquired_until = now + lease_duration
-                    query = (
-                        select(
-                            self._t_jobs,
-                            self._t_tasks.c.max_running_jobs,
-                            self._t_tasks.c.running_jobs,
-                        )
-                        .join(
-                            self._t_tasks, self._t_tasks.c.id == self._t_jobs.c.task_id
-                        )
-                        .where(
-                            or_(
-                                self._t_jobs.c.acquired_until.is_(None),
-                                self._t_jobs.c.acquired_until < now,
-                            )
-                        )
-                        .order_by(self._t_jobs.c.created_at)
-                        .with_for_update(
-                            skip_locked=True,
-                            of=[
-                                self._t_tasks.c.running_jobs,
-                                self._t_jobs.c.acquired_by,
-                                self._t_jobs.c.acquired_until,
-                            ],
-                        )
-                        .limit(limit)
-                    )
-
-                    result = await self._execute(conn, query)
-                    if not result:
-                        return []
-
                     acquired_jobs: list[Job] = []
-                    discarded_jobs: list[_JobDiscard] = []
-                    task_job_slots_left: dict[str, float] = defaultdict(
-                        lambda: float("inf")
-                    )
-                    running_job_count_increments: dict[str, int] = defaultdict(
-                        lambda: 0
-                    )
-                    for row in result:
-                        job_dict = row._asdict()
-                        task_max_running_jobs = job_dict.pop("max_running_jobs")
-                        task_running_jobs = job_dict.pop("running_jobs")
-                        if task_max_running_jobs is not None:
-                            task_job_slots_left.setdefault(
-                                row.task_id, task_max_running_jobs - task_running_jobs
+                    full_task_ids: set[str] = set()
+                    while True:
+                        query = (
+                            select(
+                                self._t_jobs,
+                                self._t_tasks.c.max_running_jobs,
+                                self._t_tasks.c.running_jobs,
                             )
-
-                        # Deserialize the job
-                        try:
-                            job = Job.unmarshal(self.serializer, job_dict)
-                        except DeserializationError as exc:
-                            # Deserialization failed, so record the exception as the job
-                            # result
-                            discarded_jobs.append(
-                                _JobDiscard(
-                                    job_id=row.id,
-                                    outcome=JobOutcome.deserialization_failed,
-                                    task_id=row.task_id,
-                                    schedule_id=row.schedule_id,
-                                    scheduled_fire_time=row.scheduled_fire_time,
-                                    result_expires_at=now + row.result_expiration_time,
-                                    exception=exc,
+                            .join(
+                                self._t_tasks,
+                                self._t_tasks.c.id == self._t_jobs.c.task_id,
+                            )
+                            .where(
+                                or_(
+                                    self._t_jobs.c.acquired_until.is_(None),
+                                    self._t_jobs.c.acquired_until < now,
                                 )
                             )
-                            continue
+                            .order_by(self._t_jobs.c.created_at)
+                            .with_for_update(
+                                skip_locked=True,
+                                of=[
+                                    self._t_tasks.c.running_jobs,
+                                    self._t_jobs.c.acquired_by,
+                                    self._t_jobs.c.acquired_until,
+                                ],
+                            )
+                            .limit(
+                                None if limit is None else limit - len(acquired_jobs)
+                            )
+                        )
 
-                        # Discard the job if its start deadline has passed
-                        if job.start_deadline and job.start_deadline < now:
-                            discarded_jobs.append(
-                                _JobDiscard(
-                                    job_id=row.id,
-                                    outcome=JobOutcome.missed_start_deadline,
-                                    task_id=row.task_id,
-                                    schedule_id=row.schedule_id,
-                                    scheduled_fire_time=row.scheduled_fire_time,
-                                    result_expires_at=now + row.result_expiration_time,
+                        if full_task_ids:
+                            query = query.where(
+                                self._t_jobs.c.task_id.not_in(full_task_ids)
+                            )
+
+                        result = await self._execute(conn, query)
+                        new_jobs: list[Job] = []
+                        skipped_task_ids: set[str] = set()
+                        discarded_jobs: list[_JobDiscard] = []
+                        task_job_slots_left: dict[str, float] = defaultdict(
+                            lambda: float("inf")
+                        )
+                        running_job_count_increments: dict[str, int] = defaultdict(
+                            lambda: 0
+                        )
+                        for row in result:
+                            job_dict = row._asdict()
+                            task_max_running_jobs = job_dict.pop("max_running_jobs")
+                            task_running_jobs = job_dict.pop("running_jobs")
+                            if task_max_running_jobs is not None:
+                                task_job_slots_left.setdefault(
+                                    row.task_id,
+                                    task_max_running_jobs - task_running_jobs,
+                                )
+
+                            # Deserialize the job
+                            try:
+                                job = Job.unmarshal(self.serializer, job_dict)
+                            except DeserializationError as exc:
+                                # Deserialization failed, so record the exception as the job
+                                # result
+                                discarded_jobs.append(
+                                    _JobDiscard(
+                                        job_id=row.id,
+                                        outcome=JobOutcome.deserialization_failed,
+                                        task_id=row.task_id,
+                                        schedule_id=row.schedule_id,
+                                        scheduled_fire_time=row.scheduled_fire_time,
+                                        result_expires_at=now
+                                        + row.result_expiration_time,
+                                        exception=exc,
+                                    )
+                                )
+                                continue
+
+                            # Discard the job if its start deadline has passed
+                            if job.start_deadline and job.start_deadline < now:
+                                discarded_jobs.append(
+                                    _JobDiscard(
+                                        job_id=row.id,
+                                        outcome=JobOutcome.missed_start_deadline,
+                                        task_id=row.task_id,
+                                        schedule_id=row.schedule_id,
+                                        scheduled_fire_time=row.scheduled_fire_time,
+                                        result_expires_at=now
+                                        + row.result_expiration_time,
+                                    )
+                                )
+                                continue
+
+                            # Skip the job if no more slots are available
+                            if not task_job_slots_left[job.task_id]:
+                                self._logger.debug(
+                                    "Skipping job %s because task %r has the maximum "
+                                    "number of %d jobs already running",
+                                    job.id,
+                                    job.task_id,
+                                    task_max_running_jobs,
+                                )
+                                skipped_task_ids.add(job.task_id)
+                                continue
+
+                            task_job_slots_left[job.task_id] -= 1
+                            running_job_count_increments[job.task_id] += 1
+                            job.acquired_by = scheduler_id
+                            job.acquired_until = acquired_until
+                            new_jobs.append(job)
+                            events.append(
+                                JobAcquired.from_job(job, scheduler_id=scheduler_id)
+                            )
+
+                        if new_jobs:
+                            # Mark the acquired jobs as acquired by this worker
+                            acquired_job_ids = [job.id for job in new_jobs]
+                            update = (
+                                self._t_jobs.update()
+                                .values(
+                                    acquired_by=scheduler_id,
+                                    acquired_until=acquired_until,
+                                )
+                                .where(self._t_jobs.c.id.in_(acquired_job_ids))
+                            )
+                            await self._execute(conn, update)
+
+                            # Increment the running job counters on each task
+                            p_id: BindParameter = bindparam("p_id")
+                            p_increment: BindParameter = bindparam("p_increment")
+                            params = [
+                                {"p_id": task_id, "p_increment": increment}
+                                for task_id, increment in running_job_count_increments.items()
+                            ]
+                            update = (
+                                self._t_tasks.update()
+                                .values(
+                                    running_jobs=self._t_tasks.c.running_jobs
+                                    + p_increment
+                                )
+                                .where(self._t_tasks.c.id == p_id)
+                            )
+                            await self._execute(conn, update, params)
+
+                        # Discard the jobs that could not start
+                        for discard in discarded_jobs:
+                            result = JobResult(
+                                job_id=discard.job_id,
+                                outcome=discard.outcome,
+                                finished_at=now,
+                                expires_at=discard.result_expires_at,
+                                exception=discard.exception,
+                            )
+                            events.append(
+                                await self._release_job(
+                                    conn,
+                                    result,
+                                    scheduler_id,
+                                    discard.task_id,
+                                    discard.schedule_id,
+                                    discard.scheduled_fire_time,
+                                    decrement_running_job_count=False,
                                 )
                             )
-                            continue
 
-                        # Skip the job if no more slots are available
-                        if not task_job_slots_left[job.task_id]:
-                            self._logger.debug(
-                                "Skipping job %s because task %r has the maximum "
-                                "number of %d jobs already running",
-                                job.id,
-                                job.task_id,
-                                task_max_running_jobs,
-                            )
-                            continue
+                        # If any jobs were skipped, look past the other jobs of the same
+                        # tasks so they don't hold up jobs of tasks that can still run
+                        acquired_jobs.extend(new_jobs)
+                        if (
+                            not skipped_task_ids
+                            or limit is None
+                            or len(acquired_jobs) >= limit
+                        ):
+                            break
 
-                        task_job_slots_left[job.task_id] -= 1
-                        running_job_count_increments[job.task_id] += 1
-                        job.acquired_by = scheduler_id
-                        job.acquired_until = acquired_until
-                        acquired_jobs.append(job)
-                        events.append(
-                            JobAcquired.from_job(job, scheduler_id=scheduler_id)
-                        )
-
-                    if acquired_jobs:
-                        # Mark the acquired jobs as acquired by this worker
-                        acquired_job_ids = [job.id for job in acquired_jobs]
-                        update = (
-                            self._t_jobs.update()
-                            .values(
-                                acquired_by=scheduler_id, acquired_until=acquired_until
-                            )
-                            .where(self._t_jobs.c.id.in_(acquired_job_ids))
-                        )
-                        await self._execute(conn, update)
-
-                        # Increment the running job counters on each task
-                        p_id: BindParameter = bindparam("p_id")
-                        p_increment: BindParameter = bindparam("p_increment")
-                        params = [
-                            {"p_id": task_id, "p_increment": increment}
-                            for task_id, increment in running_job_count_increments.items()
-                        ]
-                        update = (
-                            self._t_tasks.update()
-                            .values(
-                                running_jobs=self._t_tasks.c.running_jobs + p_increment
-                            )
-                            .where(self._t_tasks.c.id == p_id)
-                        )
-                        await self._execute(conn, update, params)
-
-                    # Discard the jobs that could not start
-                    for discard in discarded_jobs:
-                        result = JobResult(
-                            job_id=discard.job_id,
-                            outcome=discard.outcome,
-                            finished_at=now,
-                            expires_at=discard.result_expires_at,
-                            exception=discard.exception,
-                        )
-                        events.append(
-                            await self._release_job(
-                                conn,
-                                result,
-                                scheduler_id,
-                                discard.task_id,
-                                discard.schedule_id,
-                                discard.scheduled_fire_time,
-                                decrement_running_job_count=False,
-                            )
-                        )
+                        full_task_ids |= skipped_task_ids
 
         # Publish the appropriate events
         for event in events:

@@ -74,6 +74,9 @@ APScheduler, see the :doc:`migration section <migration>`.
 - Fixed ``IntervalTrigger`` using wall-clock arithmetic across DST transitions,
   producing nonexistent times or incorrect elapsed intervals and end-time boundaries
   (`#1144 <https://github.com/agronholm/apscheduler/issues/1144>`_; PR by @LindseyZ1205)
+- Fixed ``SQLAlchemyDataStore`` and ``MongoDBDataStore`` not acquiring any jobs of other
+  tasks when enough jobs were waiting on a task that had reached its
+  ``max_running_jobs`` limit (PR by @Bembaby)
 
 **4.0.0a6**
 
