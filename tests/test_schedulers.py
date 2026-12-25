@@ -7,13 +7,14 @@ import time
 from collections import defaultdict
 from collections.abc import Callable
 from contextlib import AsyncExitStack
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from functools import partial
 from inspect import signature
 from queue import Queue
 from types import ModuleType
 from typing import Any, cast
 from unittest.mock import patch
+from zoneinfo import ZoneInfo
 
 import anyio
 import attrs
@@ -48,6 +49,7 @@ from apscheduler import (
     SchedulerStarted,
     SchedulerStopped,
     ScheduleUpdated,
+    Task,
     TaskAdded,
     TaskDefaults,
     TaskUpdated,
@@ -62,17 +64,10 @@ from apscheduler.eventbrokers.local import LocalEventBroker
 from apscheduler.executors.async_ import AsyncJobExecutor
 from apscheduler.executors.subprocess import ProcessPoolJobExecutor
 from apscheduler.executors.thread import ThreadPoolJobExecutor
+from apscheduler.triggers.combining import AndTrigger
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.date import DateTrigger
 from apscheduler.triggers.interval import IntervalTrigger
-
-if sys.version_info >= (3, 11):
-    from datetime import UTC
-else:
-    UTC = timezone.utc
-    from exceptiongroup import ExceptionGroup
-
-from zoneinfo import ZoneInfo
 
 pytestmark = pytest.mark.anyio
 
@@ -164,6 +159,18 @@ class TestAsyncScheduler:
             assert scheduler.task_defaults.job_executor == "async"
             assert scheduler.state is RunState.stopped
 
+    async def test_subscribe_coroutine_function(self) -> None:
+        received = anyio.Event()
+
+        async def callback(event: Event) -> None:
+            received.set()
+
+        async with AsyncScheduler() as scheduler:
+            scheduler.subscribe(callback, SchedulerStarted, is_async=False)
+            await scheduler.start_in_background()
+            with fail_after(10):
+                await received.wait()
+
     @pytest.mark.parametrize("as_default", [False, True])
     async def test_async_executor(self, as_default: bool) -> None:
         async with AsyncScheduler() as scheduler:
@@ -213,6 +220,36 @@ class TestAsyncScheduler:
                 assert isinstance(event, TaskUpdated)
                 assert event.task_id == "mytask"
 
+    @pytest.mark.parametrize(
+        "metadata", [{1: "number", "1": "text"}, {"nested": [{1: "number"}]}]
+    )
+    async def test_configure_task_rejects_non_string_metadata_keys(
+        self, metadata: dict[Any, Any]
+    ) -> None:
+        async with AsyncScheduler() as scheduler:
+            with pytest.raises(ValueError, match=r"has a non-string key \(1\)"):
+                await scheduler.configure_task("mytask", metadata=metadata)
+
+            assert await scheduler.get_tasks() == []
+
+    async def test_configure_task_from_task_object(self) -> None:
+        # Passing a Task object must preserve its callable reference; otherwise
+        # the task is stored with func=None and jobs fail to look up the
+        # callable when they run (#1001).
+        async with AsyncScheduler() as scheduler:
+            await scheduler.configure_task(
+                Task(
+                    id="mytask",
+                    func=f"{__name__}:dummy_async_job",
+                    job_executor="async",
+                )
+            )
+            tasks = await scheduler.get_tasks()
+            assert len(tasks) == 1
+            assert tasks[0].id == "mytask"
+            assert tasks[0].func == f"{__name__}:dummy_async_job"
+            assert tasks[0].job_executor == "async"
+
     async def test_configure_task_with_decorator(self) -> None:
         async with AsyncScheduler() as scheduler:
             await scheduler.configure_task("taskfunc", func=decorated_job)
@@ -221,6 +258,34 @@ class TestAsyncScheduler:
             assert tasks[0].max_running_jobs == 3
             assert tasks[0].misfire_grace_time == timedelta(seconds=6)
             assert tasks[0].job_executor == "threadpool"
+
+    async def test_configure_task_preserves_decorator_params(self) -> None:
+        @task(max_running_jobs=2, metadata={"declared": True})
+        def taskfunc() -> None:
+            pass
+
+        async with AsyncScheduler() as scheduler:
+            await scheduler.configure_task(
+                "first", func=taskfunc, max_running_jobs=4, metadata={"first": True}
+            )
+
+        task_defaults = TaskDefaults(job_executor="threadpool", misfire_grace_time=8)
+        async with AsyncScheduler(task_defaults=task_defaults) as scheduler:
+            second = await scheduler.configure_task("second", func=taskfunc)
+            assert second.job_executor == "threadpool"
+            assert second.max_running_jobs == 2
+            assert second.misfire_grace_time == timedelta(seconds=8)
+            assert second.metadata == {"declared": True}
+
+    async def test_configure_task_preserves_decorator_id(self) -> None:
+        @task(id="declared")
+        def taskfunc() -> None:
+            pass
+
+        async with AsyncScheduler() as scheduler:
+            await scheduler.configure_task("alias", func=taskfunc)
+            configured_task = await scheduler.configure_task(taskfunc)
+            assert configured_task.id == "declared"
 
     async def test_configure_local_task_with_decorator(self) -> None:
         @task(
@@ -613,6 +678,41 @@ class TestAsyncScheduler:
             with pytest.raises(WouldBlock):
                 receive.receive_nowait()
 
+    async def test_trigger_error(self) -> None:
+        start_time = datetime.now(UTC) - timedelta(seconds=5)
+        # Yields one fire time, then raises MaxIterationsReached on the next call
+        failing_trigger = AndTrigger(
+            [
+                IntervalTrigger(minutes=2, start_time=start_time),
+                IntervalTrigger(minutes=3, start_time=start_time),
+            ],
+            max_iterations=1,
+        )
+        send, receive = create_memory_object_stream[ScheduleUpdated](2)
+        with send, receive:
+            async with AsyncScheduler(role=SchedulerRole.scheduler) as scheduler:
+                await scheduler.add_schedule(
+                    dummy_async_job,
+                    IntervalTrigger(minutes=1, start_time=start_time),
+                    id="ok",
+                )
+                await scheduler.add_schedule(
+                    dummy_async_job, failing_trigger, id="failing"
+                )
+                scheduler.subscribe(send.send, ScheduleUpdated)
+                await scheduler.start_in_background()
+                with fail_after(3):
+                    events = {}
+                    for _ in range(2):
+                        event = await receive.receive()
+                        events[event.schedule_id] = event
+
+                assert events["ok"].next_fire_time is not None
+                assert events["failing"].next_fire_time is None
+                # The already-due run of the failing schedule must still be queued
+                jobs = await scheduler.get_jobs()
+                assert {job.schedule_id for job in jobs} == {"ok", "failing"}
+
     @pytest.mark.parametrize(
         "max_jitter, expected_upper_bound",
         [pytest.param(2, 2, id="within"), pytest.param(4, 2.999999, id="exceed")],
@@ -790,6 +890,50 @@ class TestAsyncScheduler:
             assert task.max_running_jobs == MAX_RUNNING_JOBS
             assert task.metadata == METADATA
 
+    async def test_callable_not_rewriting_task_config(
+        self, raw_datastore: DataStore
+    ) -> None:
+        async with AsyncScheduler(data_store=raw_datastore) as scheduler:
+            configured_task = await scheduler.configure_task(
+                dummy_async_job,
+                job_executor="threadpool",
+                misfire_grace_time=10,
+                max_running_jobs=5,
+                metadata={"key": "value"},
+            )
+
+            await scheduler.add_job(dummy_async_job)
+            await scheduler.add_schedule(dummy_async_job, IntervalTrigger(hours=1))
+            await scheduler.configure_task(dummy_async_job, metadata={"other": 1})
+
+            task = await scheduler.data_store.get_task(configured_task.id)
+            assert task.job_executor == "threadpool"
+            assert task.misfire_grace_time == timedelta(seconds=10)
+            assert task.max_running_jobs == 5
+            assert task.metadata == {"key": "value", "other": 1}
+
+            jobs = await scheduler.get_jobs()
+            assert jobs[0].executor == "threadpool"
+
+            schedules = await scheduler.get_schedules()
+            assert schedules[0].job_executor == "threadpool"
+            assert schedules[0].misfire_grace_time == timedelta(seconds=10)
+
+    async def test_decorator_not_rewriting_task_config(self) -> None:
+        @task(id="mytask", max_running_jobs=1, metadata={"key": "declared"})
+        def taskfunc() -> None:
+            pass
+
+        async with AsyncScheduler() as scheduler:
+            await scheduler.configure_task(
+                taskfunc, max_running_jobs=4, metadata={"key": "explicit"}
+            )
+            await scheduler.add_job(taskfunc)
+
+            configured_task = await scheduler.data_store.get_task("mytask")
+            assert configured_task.max_running_jobs == 4
+            assert configured_task.metadata == {"key": "explicit"}
+
     async def test_contextvars(self, mocker: MockerFixture, timezone: ZoneInfo) -> None:
         def check_contextvars() -> None:
             assert current_async_scheduler.get() is scheduler
@@ -859,7 +1003,7 @@ class TestAsyncScheduler:
             event = anyio.Event()
             scheduler.subscribe(lambda _: event.set(), {JobReleased}, one_shot=True)
             await scheduler.add_schedule(
-                dummy_async_job, DateTrigger(datetime.now(timezone.utc)), id="event_set"
+                dummy_async_job, DateTrigger(datetime.now(UTC)), id="event_set"
             )
             with fail_after(3):
                 await event.wait()
@@ -897,7 +1041,7 @@ class TestAsyncScheduler:
             dummy_event = anyio.Event()
             await scheduler.configure_task("event_set", func=dummy_event.wait)
             schedule_id = await scheduler.add_schedule(
-                "event_set", DateTrigger(datetime.now(timezone.utc)), id="event_set"
+                "event_set", DateTrigger(datetime.now(UTC)), id="event_set"
             )
 
             # Wait for the job to be submitted
@@ -1358,6 +1502,17 @@ class TestSyncScheduler:
         fake_atexit_register.assert_called_once_with(scheduler._exit_stack.close)
         scheduler._exit_stack.close()
 
+    def test_subscribe_coroutine_function(self) -> None:
+        received = threading.Event()
+
+        async def callback(event: Event) -> None:
+            received.set()
+
+        with Scheduler() as scheduler:
+            scheduler.subscribe(callback, SchedulerStarted)
+            scheduler.start_in_background()
+            assert received.wait(10)
+
     def test_configure_task(self) -> None:
         queue: Queue[Event] = Queue()
         with Scheduler() as scheduler:
@@ -1484,7 +1639,7 @@ class TestSyncScheduler:
         with Scheduler(cleanup_interval=None) as scheduler:
             event = threading.Event()
             scheduler.add_schedule(
-                event.set, DateTrigger(datetime.now(timezone.utc)), id="event_set"
+                event.set, DateTrigger(datetime.now(UTC)), id="event_set"
             )
             scheduler.start_in_background()
             assert event.wait(3)
