@@ -633,7 +633,8 @@ class BaseScheduler(metaclass=ABCMeta):
 
         """
         with self._jobstores_lock:
-            job, jobstore = self._lookup_job(job_id, jobstore)
+            job, jobstore_alias = self._lookup_job(job_id, jobstore)
+            jobstore = jobstore_alias if jobstore_alias is not None else jobstore
             now = datetime.now(self.timezone)
             next_run_time = job.trigger.get_next_fire_time(None, now)
             if next_run_time:
@@ -1015,7 +1016,7 @@ class BaseScheduler(metaclass=ABCMeta):
         if self.state == STATE_STOPPED:
             # Check if the job is among the pending jobs
             for job, alias, replace_existing in self._pending_jobs:
-                if job.id == job_id:
+                if job.id == job_id and jobstore_alias in (None, alias):
                     return job, None
         else:
             # Look in all job stores
