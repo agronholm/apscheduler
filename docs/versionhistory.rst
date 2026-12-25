@@ -8,6 +8,10 @@ APScheduler, see the :doc:`migration section <migration>`.
 
 **UNRELEASED**
 
+- Fixed ``AsyncScheduler.stop()`` being ignored when it was called while the scheduler
+  was still starting up, which let the scheduler come up and keep running after it had
+  been asked to stop
+
 - **BREAKING** Switched the MongoDB data store to use the asynchronous API in
   ``pymongo`` and bumped the minimum ``pymongo`` version to v4.13.0
 - **BREAKING** The SQLAlchemy data store now rejects SQLite engines; pass a URL instead,
