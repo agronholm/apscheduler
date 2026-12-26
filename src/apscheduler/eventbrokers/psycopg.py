@@ -152,8 +152,8 @@ class PsycopgEventBroker(BaseExternalEventBroker):
                         task_started_sent = True
 
                     self._logger.debug("Publish connection established")
-                    notification: str | None = None
                     while True:
+                        notification: str | None = None
                         with move_on_after(self.max_idle_time):
                             try:
                                 notification = await receive.receive()

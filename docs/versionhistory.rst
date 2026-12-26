@@ -1,6 +1,8 @@
 Version history
 ===============
 
+This library adheres to `Semantic Versioning 2.0 <http://semver.org/>`_.
+
 To find out how to migrate your application from a previous version of
 APScheduler, see the :doc:`migration section <migration>`.
 
@@ -8,6 +10,11 @@ APScheduler, see the :doc:`migration section <migration>`.
 
 - **BREAKING** Switched the MongoDB data store to use the asynchronous API in
   ``pymongo`` and bumped the minimum ``pymongo`` version to v4.13.0
+- **BREAKING** The SQLAlchemy data store now rejects SQLite engines; pass a URL instead,
+  so that the data store can start every transaction with ``BEGIN IMMEDIATE``, ensuring
+  the correct locking behavior when sharing the database between processes
+- **BREAKING** The SQLAlchemy data store no longer supports the ``aiosqlite`` driver;
+  URLs specifying it are switched to the ``sqlite3`` driver, with a warning
 - Bumped up the CBOR serializer's ``cbor2`` dependency to v6.0+
 - Dropped support for Python 3.9 and 3.10
 - Fixed an issue where ``CronTrigger`` does not convert ``start_time`` to ``self.timezone``
@@ -37,6 +44,10 @@ APScheduler, see the :doc:`migration section <migration>`.
 - Fixed ``AsyncpgEventBroker`` raising ``NoEventLoopError`` with AnyIO ≥ 4.14 on
   incoming notifications
   (`#1141 <https://github.com/agronholm/apscheduler/issues/1141>`_)
+- Fixed the SQLAlchemy data store failing immediately instead of retrying when an SQLite
+  database stays locked by another connection for longer than the busy timeout
+- Fixed ``SQLAlchemyDataStore.acquire_jobs()`` publishing events from failed attempts
+  when the operation is retried
 - Fixed trigger errors crashing the scheduler or causing a schedule to reuse another
   schedule's next fire time
   (`#1154 <https://github.com/agronholm/apscheduler/issues/1154>`_; PR by @MokiMeow)
@@ -51,6 +62,37 @@ APScheduler, see the :doc:`migration section <migration>`.
   scheduler wake up past a deadline that had already passed and process schedules in a
   tight loop
   (`#1158 <https://github.com/agronholm/apscheduler/pull/1158>`_; PR by @feiiiiii5)
+- Fixed the ``metadata`` attribute in a task allowing non-string top-level keys
+  (`#1255 <https://github.com/agronholm/apscheduler/pull/1255>`_ by @Bembaby)
+- Fixed schedules with the same next fire time (or no next fire time) having no
+  deterministic order, so data stores could acquire them in different orders;
+  ties now break by schedule ID in every data store
+  (`#1258 <https://github.com/agronholm/apscheduler/pull/1258>`_; PR by @vinod-codes)
+- Fixed ``PsycopgEventBroker`` re-publishing the previous event on every idle keepalive
+  interval instead of sending ``SELECT 1``
+  (`#1246 <https://github.com/agronholm/apscheduler/pull/1246>`_; PR by @cosmoh8sgrass)
+- Fixed ``IntervalTrigger`` using wall-clock arithmetic across DST transitions,
+  producing nonexistent times or incorrect elapsed intervals and end-time boundaries
+  (`#1144 <https://github.com/agronholm/apscheduler/issues/1144>`_; PR by @LindseyZ1205)
+- Fixed ``add_job()``, ``add_schedule()`` and ``configure_task()`` resetting the
+  settings of an existing task when passed a callable, and modifying the parameters set
+  by the ``@task`` decorator, which leaked them to other schedulers and task IDs. As a
+  result, changes to the scheduler's task defaults or the decorator's parameters no
+  longer override the settings of existing tasks, and configuring a decorated callable
+  under another task ID no longer changes which task is used when the callable itself is
+  passed.
+  (`#1284 <https://github.com/agronholm/apscheduler/pull/1284>`_; PR by @Bembaby and
+  @lllleolin-max)
+- Fixed combining triggers comparing local clock times instead of absolute instants,
+  which could skip or duplicate runs in ``OrTrigger`` and incorrectly match or discard
+  runs in ``AndTrigger`` around daylight saving time transitions, and fixed
+  ``AndTrigger`` skipping matching fire times when combining three or more triggers, due
+  to advancing more than just the trigger(s) that produced the earliest fire time
+  (`#1137 <https://github.com/agronholm/apscheduler/pull/1137>`_; PR by @Kuang-xianxin
+  and @mmporong)
+- Fixed coalesced jobs inheriting a narrowed ``max_jitter`` cap from an earlier
+  fire time, which under-jittered later jobs in the same batch
+  (`#1222 <https://github.com/agronholm/apscheduler/pull/1222>`_; PR by @feiiiiii5)
 - Fixed jobs whose executor is not configured on the scheduler being silently dropped
   without a result, which left them acquired forever, made ``get_job_result()`` hang
   indefinitely and caused them to be re-acquired (and dropped again) after every lease

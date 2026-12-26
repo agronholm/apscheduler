@@ -53,7 +53,7 @@ Building the documentation
 --------------------------
 
 To build the documentation, run ``tox -e docs``. This will place the documentation in
-``build/sphinx/html`` where you can open ``index.html`` to view the formatted
+``build/sphinx`` where you can open ``index.html`` to view the formatted
 documentation.
 
 APScheduler uses ReadTheDocs_ to automatically build the documentation so the above
@@ -89,7 +89,7 @@ If you have trouble, consult the `pull request making guide`_ on opensource.com.
 
 .. _Docker: https://docs.docker.com/desktop/#download-and-install
 .. _docker compose: https://docs.docker.com/compose/
-.. _tox: https://tox.readthedocs.io/en/latest/install.html
+.. _tox: https://tox.wiki/en/latest/installation.html
 .. _pre-commit: https://pre-commit.com/#installation
 .. _pytest: https://pypi.org/project/pytest/
 .. _ReadTheDocs: https://readthedocs.org/
