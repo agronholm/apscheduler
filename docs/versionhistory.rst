@@ -95,6 +95,7 @@ APScheduler, see the :doc:`migration section <migration>`.
   (`#1222 <https://github.com/agronholm/apscheduler/pull/1222>`_; PR by @feiiiiii5)
 - Fixed ``run_job()`` waiting indefinitely if the job finished before ``add_job()``
   returned its ID
+  (`#1287 <https://github.com/agronholm/apscheduler/pull/1287>`_)
 
 **4.0.0a6**
 
