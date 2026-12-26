@@ -21,6 +21,8 @@ You can also specify the starting date and ending dates for the schedule through
 parameters, respectively. They can be given as a date/datetime object or text (in the
 `ISO 8601 <https://en.wikipedia.org/wiki/ISO_8601>`_ format).
 
+The ending date is inclusive. A run scheduled exactly at ``end_date`` will still fire.
+
 If the start date is in the past, the trigger will not fire many times retroactively but instead calculates the next
 run time from the current time, based on the past start time.
 

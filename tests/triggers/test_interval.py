@@ -97,6 +97,26 @@ def test_fractional_interval_boundary(offset_us, expected_ms):
     assert trigger.get_next_fire_time(None, now) == expected
 
 
+@pytest.mark.parametrize("offset_us", [-1, 0, 1])
+def test_fractional_interval_end_date(offset_us):
+    start = datetime(2025, 1, 1, tzinfo=ZoneInfo("UTC"))
+    previous = start + timedelta(milliseconds=2)
+    due = start + timedelta(milliseconds=4)
+    trigger = IntervalTrigger(
+        seconds=0.002,
+        start_date=start,
+        end_date=due + timedelta(microseconds=offset_us),
+    )
+    expected = None if offset_us < 0 else due
+    assert trigger.get_next_fire_time(previous, previous) == expected
+
+
+def test_interval_past_last_representable_date():
+    start = datetime(9999, 12, 31, tzinfo=ZoneInfo("UTC"))
+    trigger = IntervalTrigger(days=1, start_date=start, end_date=start)
+    assert trigger.get_next_fire_time(start, start) is None
+
+
 def test_within(trigger, timezone):
     """
     Tests that if "now" is between "start_date" and the next interval, it will return the next
