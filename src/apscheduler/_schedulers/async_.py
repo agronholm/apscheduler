@@ -998,16 +998,15 @@ class AsyncScheduler:
                                 fire_times[0] = fire_time
 
                         # Add one or more jobs to the job queue
+                        max_jitter = (
+                            schedule.max_jitter.total_seconds()
+                            if schedule.max_jitter
+                            else 0
+                        )
                         for i, fire_time in enumerate(fire_times):
-                            # Calculate a jitter if max_jitter > 0. Start from the
-                            # configured cap each time so that narrowing the cap for one
-                            # gap cannot reduce the jitter allowed for later jobs.
-                            jitter_cap = (
-                                schedule.max_jitter.total_seconds()
-                                if schedule.max_jitter
-                                else 0
-                            )
+                            # Calculate a jitter if max_jitter > 0
                             jitter = _zero_timedelta
+                            jitter_cap = max_jitter
                             if jitter_cap:
                                 if i + 1 < len(fire_times):
                                     following_fire_time = fire_times[i + 1]

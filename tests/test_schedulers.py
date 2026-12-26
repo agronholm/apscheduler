@@ -57,14 +57,14 @@ from apscheduler import (
     current_job,
     task,
 )
-from apscheduler.abc import DataStore, Trigger
+from apscheduler.abc import DataStore
 from apscheduler.datastores.base import BaseExternalDataStore
 from apscheduler.datastores.memory import MemoryDataStore
 from apscheduler.eventbrokers.local import LocalEventBroker
 from apscheduler.executors.async_ import AsyncJobExecutor
 from apscheduler.executors.subprocess import ProcessPoolJobExecutor
 from apscheduler.executors.thread import ThreadPoolJobExecutor
-from apscheduler.triggers.combining import AndTrigger
+from apscheduler.triggers.combining import AndTrigger, OrTrigger
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.date import DateTrigger
 from apscheduler.triggers.interval import IntervalTrigger
@@ -776,76 +776,36 @@ class TestAsyncScheduler:
                 assert jobs[0].scheduled_fire_time == now + timedelta(seconds=jitter)
                 assert jobs[0].original_scheduled_time == now
 
-    async def test_coalesced_jitter_uses_each_gap_cap(
-        self, mocker: MockerFixture, timezone: ZoneInfo, memory_store: DataStore
+    async def test_jitter_coalesce_all(
+        self, mocker: MockerFixture, timezone: ZoneInfo
     ) -> None:
-        now = datetime.now(timezone)
-        base = now - timedelta(seconds=2000)
-        fire_times = [
-            base,
-            base + timedelta(seconds=10),
-            base + timedelta(seconds=1000),
-        ]
+        # Always use the highest jitter the scheduler allows
+        mocker.patch("random.uniform", side_effect=lambda a, b: b)
+        start = datetime.now(timezone) - timedelta(minutes=5)
+        trigger = OrTrigger(
+            [DateTrigger(start), DateTrigger(start + timedelta(seconds=10))]
+        )
+        send, receive = create_memory_object_stream[Event](2)
+        with send, receive:
+            async with AsyncScheduler(role=SchedulerRole.scheduler) as scheduler:
+                scheduler.subscribe(send.send, JobAdded)
+                await scheduler.add_schedule(
+                    dummy_async_job,
+                    trigger,
+                    coalesce=CoalescePolicy.all,
+                    max_jitter=100,
+                )
+                await scheduler.start_in_background()
+                with fail_after(3):
+                    for _ in range(2):
+                        await receive.receive()
 
-        class IrregularTrigger(Trigger):
-            def __init__(self) -> None:
-                self._fire_times = iter(fire_times)
-
-            def next(self) -> datetime | None:
-                return next(self._fire_times, None)
-
-            def __getstate__(self) -> Any:
-                return fire_times
-
-            def __setstate__(self, state: Any) -> None:
-                self._fire_times = iter(state)
-
-        # Return the upper bound verbatim so each job's jitter reveals the cap the
-        # scheduler chose for it.
-        fake_uniform = mocker.patch("random.uniform")
-        fake_uniform.configure_mock(side_effect=lambda a, b: b)
-
-        send, receive = create_memory_object_stream[Event](32)
-        async with AsyncExitStack() as exit_stack:
-            exit_stack.enter_context(send)
-            exit_stack.enter_context(receive)
-            scheduler = await exit_stack.enter_async_context(
-                AsyncScheduler(data_store=memory_store, role=SchedulerRole.scheduler)
-            )
-            scheduler.subscribe(send.send)
-            await scheduler.add_schedule(
-                dummy_async_job,
-                IrregularTrigger(),
-                id="foo",
-                coalesce=CoalescePolicy.all,
-                max_jitter=100,
-            )
-            await scheduler.start_in_background()
-
-            with fail_after(3):
-                added_jobs = 0
-                while added_jobs < len(fire_times):
-                    event = await receive.receive()
-                    if isinstance(event, JobAdded):
-                        assert event.schedule_id == "foo"
-                        added_jobs += 1
-
-            jobs = await scheduler.get_jobs()
-
-        assert len(jobs) == 3
-        by_fire_time = sorted(jobs, key=lambda job: job.scheduled_fire_time)
-        expected_jitters = [
-            fire_times[1] - fire_times[0] - timedelta(microseconds=1),
-            timedelta(seconds=100),
+                jobs = await scheduler.get_jobs()
+        # Only the first job's jitter is limited by the gap to the next fire time
+        assert sorted(job.jitter for job in jobs) == [
+            timedelta(seconds=10, microseconds=-1),
             timedelta(seconds=100),
         ]
-        for index, (job, expected_jitter) in enumerate(
-            zip(by_fire_time, expected_jitters, strict=True)
-        ):
-            assert job.jitter == expected_jitter, (
-                f"job {index}: jitter was {job.jitter}, expected {expected_jitter}"
-            )
-        assert fake_uniform.call_count == 3
 
     async def test_add_job_get_result_success(self, raw_datastore: DataStore) -> None:
         async with AsyncScheduler(data_store=raw_datastore) as scheduler:

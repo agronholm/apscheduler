@@ -8,9 +8,6 @@ APScheduler, see the :doc:`migration section <migration>`.
 
 **UNRELEASED**
 
-- Fixed coalesced jobs inheriting a narrowed ``max_jitter`` cap from an earlier
-  fire time, which under-jittered later jobs in the same batch
-
 - **BREAKING** Switched the MongoDB data store to use the asynchronous API in
   ``pymongo`` and bumped the minimum ``pymongo`` version to v4.13.0
 - **BREAKING** The SQLAlchemy data store now rejects SQLite engines; pass a URL instead,
@@ -93,6 +90,9 @@ APScheduler, see the :doc:`migration section <migration>`.
   to advancing more than just the trigger(s) that produced the earliest fire time
   (`#1137 <https://github.com/agronholm/apscheduler/pull/1137>`_; PR by @Kuang-xianxin
   and @mmporong)
+- Fixed coalesced jobs inheriting a narrowed ``max_jitter`` cap from an earlier
+  fire time, which under-jittered later jobs in the same batch
+  (`#1222 <https://github.com/agronholm/apscheduler/pull/1222>`_; PR by @feiiiiii5)
 
 **4.0.0a6**
 
