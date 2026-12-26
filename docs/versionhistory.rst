@@ -74,6 +74,10 @@ APScheduler, see the :doc:`migration section <migration>`.
 - Fixed ``IntervalTrigger`` using wall-clock arithmetic across DST transitions,
   producing nonexistent times or incorrect elapsed intervals and end-time boundaries
   (`#1144 <https://github.com/agronholm/apscheduler/issues/1144>`_; PR by @LindseyZ1205)
+- Fixed ``SQLAlchemyDataStore`` and ``MongoDBDataStore`` not acquiring any jobs of other
+  tasks when enough jobs were waiting on a task that had reached its
+  ``max_running_jobs`` limit
+  (`#1285 <https://github.com/agronholm/apscheduler/pull/1285>`_; PR by @Bembaby)
 - Fixed ``add_job()``, ``add_schedule()`` and ``configure_task()`` resetting the
   settings of an existing task when passed a callable, and modifying the parameters set
   by the ``@task`` decorator, which leaked them to other schedulers and task IDs. As a
@@ -90,10 +94,9 @@ APScheduler, see the :doc:`migration section <migration>`.
   to advancing more than just the trigger(s) that produced the earliest fire time
   (`#1137 <https://github.com/agronholm/apscheduler/pull/1137>`_; PR by @Kuang-xianxin
   and @mmporong)
-- Fixed ``SQLAlchemyDataStore`` and ``MongoDBDataStore`` not acquiring any jobs of other
-  tasks when enough jobs were waiting on a task that had reached its
-  ``max_running_jobs`` limit
-  (`#1285 <https://github.com/agronholm/apscheduler/pull/1285>`_; PR by @Bembaby)
+- Fixed coalesced jobs inheriting a narrowed ``max_jitter`` cap from an earlier
+  fire time, which under-jittered later jobs in the same batch
+  (`#1222 <https://github.com/agronholm/apscheduler/pull/1222>`_; PR by @feiiiiii5)
 
 **4.0.0a6**
 
