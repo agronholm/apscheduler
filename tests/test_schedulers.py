@@ -429,6 +429,19 @@ class TestAsyncScheduler:
                 assert result.outcome is JobOutcome.success
                 assert result.return_value == "returnvalue"
 
+    async def test_run_job_released_before_add_job_returns(self) -> None:
+        class DelayedEventBroker(LocalEventBroker):
+            async def publish(self, event: Event) -> None:
+                await super().publish(event)
+                if isinstance(event, JobAdded):
+                    # The worker sees the job before the publisher gets its reply.
+                    await scheduler.get_next_event(JobReleased)
+
+        async with AsyncScheduler(event_broker=DelayedEventBroker()) as scheduler:
+            await scheduler.start_in_background()
+            with fail_after(3):
+                assert await scheduler.run_job(dummy_async_job) == "returnvalue"
+
     @pytest.mark.parametrize("success", [True, False])
     async def test_run_job(self, raw_datastore: DataStore, success: bool) -> None:
         send, receive = create_memory_object_stream[Event](4)
