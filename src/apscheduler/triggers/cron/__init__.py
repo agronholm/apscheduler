@@ -179,7 +179,7 @@ class CronTrigger(Trigger):
 
         values = {}
         i = 0
-        while i < len(self._fields):
+        while 0 <= i < len(self._fields):
             field = self._fields[i]
             if not field.real:
                 if i == fieldnum:
@@ -204,6 +204,9 @@ class CronTrigger(Trigger):
                 else:
                     values[field.name] = value + 1
                     i += 1
+
+        if fieldnum < 0:
+            return dateval, fieldnum
 
         difference = datetime(**values) - dateval.replace(tzinfo=None)
         dateval = datetime.fromtimestamp(

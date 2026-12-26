@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -402,7 +402,7 @@ def test_dst_change(
     datetime comparison which would test for equality in the UTC timezone.
 
     """
-    timezone = ZoneInfo("US/Eastern")
+    timezone = ZoneInfo("America/New_York")
     start_time = start_time.replace(tzinfo=timezone, fold=start_time_fold)
     trigger = CronTrigger(timezone=timezone, start_time=start_time, **trigger_args)
     if serializer:
@@ -602,6 +602,7 @@ def test_default_start_time_is_current_time(make_trigger, serializer):
     starting point instead of the local wall clock interpreted as that timezone.
 
     """
+    before = datetime.now(UTC)
     if make_trigger is CronTrigger:
         utc_trigger = CronTrigger(minute="*", timezone=ZoneInfo("UTC"))
         tokyo_trigger = CronTrigger(minute="*", timezone=ZoneInfo("Asia/Tokyo"))
@@ -611,9 +612,23 @@ def test_default_start_time_is_current_time(make_trigger, serializer):
             "* * * * *", timezone=ZoneInfo("Asia/Tokyo")
         )
 
+    after = datetime.now(UTC)
     if serializer:
         utc_trigger = serializer.deserialize(serializer.serialize(utc_trigger))
         tokyo_trigger = serializer.deserialize(serializer.serialize(tokyo_trigger))
 
-    assert abs((utc_trigger.start_time - tokyo_trigger.start_time).total_seconds()) < 5
-    assert abs(utc_trigger.next() - tokyo_trigger.next()) <= timedelta(minutes=1)
+    for trigger in (utc_trigger, tokyo_trigger):
+        assert before <= trigger.start_time <= after
+        assert before <= trigger.next() <= after + timedelta(minutes=1)
+
+
+def test_exhaustion_when_no_matching_date_remains(utc_timezone):
+    trigger = CronTrigger(
+        month=1,
+        start_time=datetime(2024, 1, 1, tzinfo=utc_timezone),
+        timezone=utc_timezone,
+    )
+    # Set the boundary directly to avoid platform-dependent timestamp validation
+    # during construction.
+    trigger.start_time = datetime(9999, 12, 31, 23, 59, 59, tzinfo=utc_timezone)
+    assert trigger.next() is None
