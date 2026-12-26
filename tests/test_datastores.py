@@ -653,6 +653,40 @@ async def test_acquire_jobs_max_number_exceeded(datastore: DataStore) -> None:
     assert (await datastore.get_task("task1")).running_jobs == 2
 
 
+async def test_acquire_jobs_past_full_tasks(datastore: DataStore) -> None:
+    for task_id in "task1", "task2", "task3":
+        await datastore.add_task(
+            Task(
+                id=task_id,
+                func="contextlib:asynccontextmanager",
+                job_executor="async",
+                max_running_jobs=1,
+            )
+        )
+
+    # Add more jobs for the first two tasks than what fits within the acquisition limit
+    jobs = [
+        Job(task_id=task_id, executor="async")
+        for task_id in ["task1"] * 4 + ["task2"] * 4 + ["task3"] * 2
+    ]
+    for job in jobs:
+        await datastore.add_job(job)
+
+    # Check that the waiting jobs of the first two tasks don't block the third one
+    acquired_jobs = await datastore.acquire_jobs("worker1", timedelta(seconds=30), 3)
+    assert [job.id for job in acquired_jobs] == [jobs[0].id, jobs[4].id, jobs[8].id]
+    for task_id in "task1", "task2", "task3":
+        assert (await datastore.get_task(task_id)).running_jobs == 1
+
+    # Check that the skipped jobs were left alone
+    remaining_jobs = await datastore.get_jobs()
+    assert len(remaining_jobs) == 10
+    assert sum(job.acquired_by is None for job in remaining_jobs) == 7
+
+    # Check that no jobs are acquired now that all the tasks are at capacity
+    assert not await datastore.acquire_jobs("worker1", timedelta(seconds=30), 3)
+
+
 async def test_add_get_task(datastore: DataStore) -> None:
     with pytest.raises(TaskLookupError):
         await datastore.get_task("dummyid")
