@@ -68,6 +68,9 @@ APScheduler, see the :doc:`migration section <migration>`.
   deterministic order, so data stores could acquire them in different orders;
   ties now break by schedule ID in every data store
   (`#1258 <https://github.com/agronholm/apscheduler/pull/1258>`_; PR by @vinod-codes)
+- Fixed ``MemoryDataStore`` sorting schedules by local clock time when clocks move
+  back, which could delay schedules that were already due
+  (`#1288 <https://github.com/agronholm/apscheduler/pull/1288>`_; PR by @loaff123)
 - Fixed ``PsycopgEventBroker`` re-publishing the previous event on every idle keepalive
   interval instead of sending ``SELECT 1``
   (`#1246 <https://github.com/agronholm/apscheduler/pull/1246>`_; PR by @cosmoh8sgrass)
