@@ -90,6 +90,9 @@ APScheduler, see the :doc:`migration section <migration>`.
   to advancing more than just the trigger(s) that produced the earliest fire time
   (`#1137 <https://github.com/agronholm/apscheduler/pull/1137>`_; PR by @Kuang-xianxin
   and @mmporong)
+- Fixed coalesced jobs inheriting a narrowed ``max_jitter`` cap from an earlier
+  fire time, which under-jittered later jobs in the same batch
+  (`#1222 <https://github.com/agronholm/apscheduler/pull/1222>`_; PR by @feiiiiii5)
 - Fixed ``unpause_schedule()`` raising ``TypeError`` when ``resume_from`` is a naive
   datetime; such a value is now interpreted as local time
   (`#1236 <https://github.com/agronholm/apscheduler/pull/1236>`_; PR by @Yasser-Ameur)
