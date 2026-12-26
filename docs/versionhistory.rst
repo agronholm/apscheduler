@@ -64,6 +64,9 @@ APScheduler, see the :doc:`migration section <migration>`.
   (`#1158 <https://github.com/agronholm/apscheduler/pull/1158>`_; PR by @feiiiiii5)
 - Fixed the ``metadata`` attribute in a task allowing non-string top-level keys
   (`#1255 <https://github.com/agronholm/apscheduler/pull/1255>`_ by @Bembaby)
+- Fixed ``SQLAlchemyDataStore`` retaining the previous schedule's lease on replacement,
+  which allowed a late release to overwrite the replacement's trigger and fire times
+  (`#1247 <https://github.com/agronholm/apscheduler/issues/1247>`_; PR by @reddygopalkrishna)
 - Fixed schedules with the same next fire time (or no next fire time) having no
   deterministic order, so data stores could acquire them in different orders;
   ties now break by schedule ID in every data store

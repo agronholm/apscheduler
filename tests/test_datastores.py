@@ -11,6 +11,7 @@ from unittest.mock import Mock
 from urllib.parse import unquote
 
 import anyio
+import attrs
 import pytest
 from anyio import CancelScope
 from pytest_mock.plugin import MockerFixture
@@ -189,6 +190,40 @@ async def test_replace_schedules(
     assert received_event.task_id == "foo"
     assert received_event.next_fire_time == datetime(2020, 9, 16, tzinfo=UTC)
     assert not events
+
+
+async def test_pause_acquired_schedule(
+    datastore: DataStore, schedules: list[Schedule]
+) -> None:
+    original = schedules[0]
+    await datastore.add_schedule(original, ConflictPolicy.exception)
+    await datastore.acquire_schedules("first", timedelta(minutes=1), 1)
+    [acquired] = await datastore.get_schedules({original.id})
+
+    # pause_schedule() updates a copy of the acquired schedule.
+    await datastore.add_schedule(
+        attrs.evolve(acquired, paused=True), ConflictPolicy.replace
+    )
+    [paused] = await datastore.get_schedules({original.id})
+    assert paused.paused
+    assert paused.acquired_by == "first"
+    assert paused.acquired_until == acquired.acquired_until
+
+
+async def test_replace_acquired_schedule(
+    datastore: DataStore, schedules: list[Schedule]
+) -> None:
+    original = schedules[0]
+    await datastore.add_schedule(original, ConflictPolicy.exception)
+    lease = timedelta(minutes=1)
+    assert await datastore.acquire_schedules("first", lease, 1) == [original]
+
+    replacement = attrs.evolve(schedules[1], id=original.id)
+    await datastore.add_schedule(replacement, ConflictPolicy.replace)
+    [stored] = await datastore.get_schedules({original.id})
+    assert stored.acquired_by is None
+    assert stored.acquired_until is None
+    assert await datastore.acquire_schedules("second", lease, 1) == [replacement]
 
 
 async def test_remove_schedules(
