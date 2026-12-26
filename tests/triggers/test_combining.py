@@ -30,19 +30,19 @@ class TestAndTrigger:
         assert trigger.next() is None
 
     def test_empty_triggers_rejected(self):
-        with pytest.raises(ValueError, match="at least one trigger"):
+        with pytest.raises(ValueError, match="Length of 'triggers' must be >= 1"):
             AndTrigger([])
 
     @pytest.mark.parametrize("threshold", [-1, timedelta(seconds=-1)])
     def test_negative_threshold_rejected(self, threshold):
         trigger = IntervalTrigger(seconds=10)
-        with pytest.raises(ValueError, match="threshold cannot be negative"):
+        with pytest.raises(ValueError, match="'threshold' must be >= 0:00:00"):
             AndTrigger([trigger], threshold=threshold)
 
     @pytest.mark.parametrize("max_iterations", [0, -1])
     def test_non_positive_max_iterations_rejected(self, max_iterations):
         trigger = IntervalTrigger(seconds=10)
-        with pytest.raises(ValueError, match="max_iterations must be positive"):
+        with pytest.raises(ValueError, match="'max_iterations' must be > 0"):
             AndTrigger([trigger], max_iterations=max_iterations)
 
     def test_max_iterations(self, timezone, serializer):
