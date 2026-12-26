@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import platform
 import sys
 import threading
 import time
@@ -1174,6 +1175,10 @@ class TestAsyncScheduler:
                 assert isinstance(job_added_event, JobAdded)
                 assert job_added_event.schedule_id == schedule_id
 
+    @pytest.mark.skipif(
+        platform.python_implementation() != "CPython",
+        reason="time-machine is not available",
+    )
     @pytest.mark.parametrize(
         "naive, resume_offset, expected_offset",
         [
