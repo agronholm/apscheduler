@@ -801,6 +801,7 @@ class TestAsyncScheduler:
                         await receive.receive()
 
                 jobs = await scheduler.get_jobs()
+
         # Only the first job's jitter is limited by the gap to the next fire time
         assert sorted(job.jitter for job in jobs) == [
             timedelta(seconds=10, microseconds=-1),
