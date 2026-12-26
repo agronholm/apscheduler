@@ -64,7 +64,7 @@ from apscheduler.eventbrokers.local import LocalEventBroker
 from apscheduler.executors.async_ import AsyncJobExecutor
 from apscheduler.executors.subprocess import ProcessPoolJobExecutor
 from apscheduler.executors.thread import ThreadPoolJobExecutor
-from apscheduler.triggers.combining import AndTrigger
+from apscheduler.triggers.combining import AndTrigger, OrTrigger
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.date import DateTrigger
 from apscheduler.triggers.interval import IntervalTrigger
@@ -775,6 +775,38 @@ class TestAsyncScheduler:
                 assert jobs[0].jitter == timedelta(seconds=jitter)
                 assert jobs[0].scheduled_fire_time == now + timedelta(seconds=jitter)
                 assert jobs[0].original_scheduled_time == now
+
+    async def test_jitter_coalesce_all(
+        self, mocker: MockerFixture, timezone: ZoneInfo
+    ) -> None:
+        # Always use the highest jitter the scheduler allows
+        mocker.patch("random.uniform", side_effect=lambda a, b: b)
+        start = datetime.now(timezone) - timedelta(minutes=5)
+        trigger = OrTrigger(
+            [DateTrigger(start), DateTrigger(start + timedelta(seconds=10))]
+        )
+        send, receive = create_memory_object_stream[Event](2)
+        with send, receive:
+            async with AsyncScheduler(role=SchedulerRole.scheduler) as scheduler:
+                scheduler.subscribe(send.send, JobAdded)
+                await scheduler.add_schedule(
+                    dummy_async_job,
+                    trigger,
+                    coalesce=CoalescePolicy.all,
+                    max_jitter=100,
+                )
+                await scheduler.start_in_background()
+                with fail_after(3):
+                    for _ in range(2):
+                        await receive.receive()
+
+                jobs = await scheduler.get_jobs()
+
+        # Only the first job's jitter is limited by the gap to the next fire time
+        assert sorted(job.jitter for job in jobs) == [
+            timedelta(seconds=10, microseconds=-1),
+            timedelta(seconds=100),
+        ]
 
     async def test_add_job_get_result_success(self, raw_datastore: DataStore) -> None:
         async with AsyncScheduler(data_store=raw_datastore) as scheduler:

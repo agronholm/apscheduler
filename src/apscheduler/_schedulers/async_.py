@@ -1006,7 +1006,8 @@ class AsyncScheduler:
                         for i, fire_time in enumerate(fire_times):
                             # Calculate a jitter if max_jitter > 0
                             jitter = _zero_timedelta
-                            if max_jitter:
+                            jitter_cap = max_jitter
+                            if jitter_cap:
                                 if i + 1 < len(fire_times):
                                     following_fire_time = fire_times[i + 1]
                                 else:
@@ -1015,9 +1016,9 @@ class AsyncScheduler:
                                 if following_fire_time is not None:
                                     # Jitter must never be so high that it would cause a
                                     # fire time to equal or exceed the next fire time
-                                    max_jitter = min(
+                                    jitter_cap = min(
                                         [
-                                            max_jitter,
+                                            jitter_cap,
                                             (
                                                 following_fire_time
                                                 - fire_time
@@ -1027,7 +1028,7 @@ class AsyncScheduler:
                                     )
 
                                 jitter = timedelta(
-                                    seconds=random.uniform(0, max_jitter)
+                                    seconds=random.uniform(0, jitter_cap)
                                 )
                                 fire_time += jitter
 
