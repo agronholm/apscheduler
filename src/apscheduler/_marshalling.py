@@ -1,6 +1,9 @@
 from __future__ import annotations
 
-from collections.abc import Callable
+import builtins
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import tzinfo
 from functools import partial
 from inspect import isclass, ismethod, ismethoddescriptor
@@ -9,21 +12,65 @@ from zoneinfo import ZoneInfo
 
 from ._exceptions import DeserializationError, SerializationError
 
+_allowed_class_refs: ContextVar[frozenset[str] | None] = ContextVar(
+    "_allowed_class_refs", default=None
+)
+
+
+def class_ref(cls: type) -> str:
+    return f"{cls.__module__}:{cls.__qualname__}"
+
+
+@contextmanager
+def restrict_unmarshalling(allowed_class_refs: frozenset[str]) -> Iterator[None]:
+    """
+    Only allow :func:`unmarshal_object` to instantiate the given classes and built-in
+    exception classes within this context.
+
+    """
+    token = _allowed_class_refs.set(allowed_class_refs)
+    try:
+        yield
+    finally:
+        _allowed_class_refs.reset(token)
+
+
+def _is_unmarshalling_allowed(ref: str, allowed_class_refs: frozenset[str]) -> bool:
+    if ref in allowed_class_refs:
+        return True
+
+    # Built-in exception classes are needed to restore exceptions raised by jobs
+    modulename, _, name = ref.partition(":")
+    if modulename == "builtins":
+        obj = getattr(builtins, name, None)
+        return isinstance(obj, type) and issubclass(obj, BaseException)
+
+    return False
+
 
 def marshal_object(obj) -> tuple[str, Any]:
-    return (
-        f"{obj.__class__.__module__}:{obj.__class__.__qualname__}",
-        obj.__getstate__(),
-    )
+    return class_ref(obj.__class__), obj.__getstate__()
 
 
 def unmarshal_object(ref: str, state: Any) -> Any:
+    allowed_class_refs = _allowed_class_refs.get()
+    if allowed_class_refs is not None and not _is_unmarshalling_allowed(
+        ref, allowed_class_refs
+    ):
+        raise DeserializationError(
+            f"Refusing to deserialize an instance of {ref!r}: class is not allowed"
+        )
+
     cls = callable_from_ref(ref)
     if not isinstance(cls, type):
         raise TypeError(f"{ref} is not a class")
 
     instance = cls.__new__(cls)
-    instance.__setstate__(state)
+    # Like pickle, skip __setstate__() when __getstate__() returned None (as it does
+    # for exceptions without instance attributes); PyPy's exceptions reject None here
+    if state is not None:
+        instance.__setstate__(state)
+
     return instance
 
 
