@@ -79,7 +79,14 @@ class IntervalTrigger(BaseTrigger):
 
     def get_next_fire_time(self, previous_fire_time, now):
         if previous_fire_time:
-            next_fire_time = previous_fire_time.timestamp() + self.interval_length
+            previous = previous_fire_time.astimezone(timezone.utc)
+            if (
+                self.end_date
+                and self.interval > self.end_date.astimezone(timezone.utc) - previous
+            ):
+                return None
+
+            next_fire_time = (previous + self.interval).timestamp()
         elif self.start_date.timestamp() > now.timestamp():
             next_fire_time = self.start_date.timestamp()
         else:
