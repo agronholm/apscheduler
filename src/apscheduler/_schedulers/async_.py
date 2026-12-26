@@ -778,24 +778,17 @@ class AsyncScheduler:
 
         """
         self._check_initialized()
-        job_complete_event = anyio.Event()
+        job_id = await self.add_job(
+            func_or_task_id,
+            args=args,
+            kwargs=kwargs,
+            job_executor=job_executor,
+            metadata=metadata,
+            result_expiration_time=timedelta(minutes=15),
+        )
 
-        def listener(event: JobReleased) -> None:
-            if event.job_id == job_id:
-                job_complete_event.set()
-
-        job_id: UUID | None = None
-        with self.event_broker.subscribe(listener, {JobReleased}):
-            job_id = await self.add_job(
-                func_or_task_id,
-                args=args,
-                kwargs=kwargs,
-                job_executor=job_executor,
-                metadata=metadata,
-                result_expiration_time=timedelta(minutes=15),
-            )
-            await job_complete_event.wait()
-
+        # The job may have finished before add_job() returned its ID.
+        # get_job_result() checks for a stored result before waiting for JobReleased.
         result = await self.get_job_result(job_id)
         if result is None:
             raise RuntimeError(

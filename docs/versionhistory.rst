@@ -93,6 +93,8 @@ APScheduler, see the :doc:`migration section <migration>`.
 - Fixed coalesced jobs inheriting a narrowed ``max_jitter`` cap from an earlier
   fire time, which under-jittered later jobs in the same batch
   (`#1222 <https://github.com/agronholm/apscheduler/pull/1222>`_; PR by @feiiiiii5)
+- Fixed ``run_job()`` waiting indefinitely if the job finished before ``add_job()``
+  returned its ID
 
 **4.0.0a6**
 
