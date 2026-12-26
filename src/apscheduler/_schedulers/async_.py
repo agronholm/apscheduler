@@ -1016,12 +1016,14 @@ class AsyncScheduler:
                                 if following_fire_time is not None:
                                     # Jitter must never be so high that it would cause a
                                     # fire time to equal or exceed the next fire time
+                                    # Subtract in UTC, as wall clock arithmetic gives
+                                    # the wrong result across DST transitions
                                     jitter_cap = min(
                                         [
                                             jitter_cap,
                                             (
-                                                following_fire_time
-                                                - fire_time
+                                                following_fire_time.astimezone(UTC)
+                                                - fire_time.astimezone(UTC)
                                                 - _microsecond_delta
                                             ).total_seconds(),
                                         ]
@@ -1030,7 +1032,9 @@ class AsyncScheduler:
                                 jitter = timedelta(
                                     seconds=random.uniform(0, jitter_cap)
                                 )
-                                fire_time += jitter
+                                fire_time = (
+                                    fire_time.astimezone(UTC) + jitter
+                                ).astimezone(fire_time.tzinfo)
 
                             if schedule.misfire_grace_time is None:
                                 start_deadline: datetime | None = None

@@ -325,7 +325,11 @@ class Job:
         if self.scheduled_fire_time is None:
             return None
 
-        return self.scheduled_fire_time - self.jitter
+        # Subtract in UTC, as wall clock arithmetic gives the wrong result across DST
+        # transitions
+        return (self.scheduled_fire_time.astimezone(UTC) - self.jitter).astimezone(
+            self.scheduled_fire_time.tzinfo
+        )
 
     def marshal(self, serializer: Serializer) -> dict[str, Any]:
         marshalled = attrs.asdict(self, recurse=False, value_serializer=serialize)
