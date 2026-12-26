@@ -7,7 +7,8 @@ APScheduler, see the :doc:`migration section <migration>`.
 **UNRELEASED**
 
 - Fixed ``IntervalTrigger`` skipping the last run when a fractional interval
-  lands exactly on ``end_date`` (PR by @mbaizhakyp)
+  lands exactly on ``end_date``
+  (`#1290 <https://github.com/agronholm/apscheduler/pull/1290>`_; PR by @mbaizhakyp)
 
 **3.11.4**
 
