@@ -316,8 +316,9 @@ class AsyncScheduler:
         """
         Add or update a :ref:`task <task>` definition.
 
-        Any options not explicitly passed to this method will use their default values
-        (from ``task_defaults``) when a new task is created:
+        Any options not explicitly passed to this method will use the values set via the
+        :func:`@task <task>` decorator, or their default values (from ``task_defaults``)
+        when a new task is created:
 
         * ``job_executor``: the value of ``default_job_executor`` scheduler attribute
         * ``misfire_grace_time``: ``None``
@@ -361,8 +362,19 @@ class AsyncScheduler:
                 metadata=func_or_task_id.metadata,
             )
         elif isinstance(func_or_task_id, str) and func_or_task_id:
+            task_params = get_task_params(func) if callable(func) else TaskParameters()
+            task_params.id = func_or_task_id
+        else:
+            raise TypeError(
+                "func_or_task_id must be either a task, its identifier or a callable"
+            )
+
+        assert task_params.id
+
+        # The settings of an existing task take precedence over the decorator's
+        if not isinstance(func_or_task_id, Task):
             try:
-                task = await self.data_store.get_task(func_or_task_id)
+                task = await self.data_store.get_task(cast(str, task_params.id))
                 task_params = TaskParameters(
                     id=task.id,
                     job_executor=task.job_executor,
@@ -371,16 +383,7 @@ class AsyncScheduler:
                     metadata=task.metadata,
                 )
             except TaskLookupError:
-                task_params = (
-                    get_task_params(func) if callable(func) else TaskParameters()
-                )
-                task_params.id = func_or_task_id
-        else:
-            raise TypeError(
-                "func_or_task_id must be either a task, its identifier or a callable"
-            )
-
-        assert task_params.id
+                pass
 
         # Apply any settings passed directly to this function as arguments
         if job_executor is not unset:
