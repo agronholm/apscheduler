@@ -1,6 +1,6 @@
 import pickle
 import sys
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
@@ -54,6 +54,40 @@ class TestAndTrigger:
         for _ in range(100):
             next_fire_time = trigger.get_next_fire_time(None, start_time)
             assert abs(expected - next_fire_time) <= timedelta(seconds=5)
+
+    @pytest.mark.timeout(5)
+    def test_next_fire_time_after_previous_fire_time(self):
+        # The triggers disagree after the first fire time (Mondays vs. the first
+        # week of the month), so the search has to advance past Jan 5 to Feb 2
+        # instead of asking for the fire times after Jan 5 over and over.
+        trigger = AndTrigger(
+            [
+                CronTrigger(day_of_week="mon", timezone=timezone.utc),
+                CronTrigger(day="1-7", timezone=timezone.utc),
+            ]
+        )
+        first = trigger.get_next_fire_time(
+            None, datetime(2026, 1, 1, tzinfo=timezone.utc)
+        )
+        assert first == datetime(2026, 1, 5, tzinfo=timezone.utc)
+        assert trigger.get_next_fire_time(first, first) == datetime(
+            2026, 2, 2, tzinfo=timezone.utc
+        )
+
+    @pytest.mark.timeout(5)
+    def test_no_agreement_with_date_trigger(self):
+        # A date trigger only fires once, so if that time does not match the
+        # other trigger, there is no later time they can agree on.
+        trigger = AndTrigger(
+            [
+                CronTrigger(day_of_week="mon", timezone=timezone.utc),
+                DateTrigger(datetime(2026, 1, 6, tzinfo=timezone.utc)),
+            ]
+        )
+        assert (
+            trigger.get_next_fire_time(None, datetime(2026, 1, 1, tzinfo=timezone.utc))
+            is None
+        )
 
     @pytest.mark.parametrize("jitter", [None, 5], ids=["nojitter", "jitter"])
     def test_repr(self, trigger, jitter):
