@@ -1,7 +1,9 @@
+from __future__ import annotations
+
 from datetime import timedelta
 
-import pytest
 import attrs
+import pytest
 from attr.validators import instance_of
 
 from apscheduler._decorators import TaskParameters
