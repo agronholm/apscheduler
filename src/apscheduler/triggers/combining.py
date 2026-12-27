@@ -70,11 +70,11 @@ class AndTrigger(BaseCombiningTrigger):
     __slots__ = ()
 
     def get_next_fire_time(self, previous_fire_time, now):
+        fire_times = [
+            trigger.get_next_fire_time(previous_fire_time, now)
+            for trigger in self.triggers
+        ]
         while True:
-            fire_times = [
-                trigger.get_next_fire_time(previous_fire_time, now)
-                for trigger in self.triggers
-            ]
             if None in fire_times:
                 return None
 
@@ -82,8 +82,18 @@ class AndTrigger(BaseCombiningTrigger):
             earliest = min(fire_times, key=lambda dateval: dateval.astimezone(UTC))
             if earliest.astimezone(UTC) == latest.astimezone(UTC):
                 return self._apply_jitter(fire_times[0], self.jitter, now)
-            else:
-                now = latest
+
+            # Advance only the triggers that are behind the latest fire time, asking
+            # each for the fire time after its own candidate. Moving "now" forward
+            # on its own would not make progress once a previous fire time is set,
+            # as triggers such as CronTrigger then keep returning the same fire
+            # time after that previous fire time.
+            fire_times = [
+                trigger.get_next_fire_time(fire_time, latest)
+                if fire_time.astimezone(UTC) < latest.astimezone(UTC)
+                else fire_time
+                for trigger, fire_time in zip(self.triggers, fire_times)
+            ]
 
     def __str__(self):
         return "and[{}]".format(", ".join(str(trigger) for trigger in self.triggers))
