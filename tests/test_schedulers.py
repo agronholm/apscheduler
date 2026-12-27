@@ -825,6 +825,23 @@ Jobstore other:
         scheduler.import_jobs(buffer)
         assert scheduler.wakeup.called is not paused
 
+    def test_import_jobs_wakeup_after_conflict(self, scheduler):
+        """Tests that jobs imported before a conflicting one wake up the scheduler."""
+        scheduler.start()
+        scheduler.add_job(print, "date", id="first", run_date="2099-09-09")
+        scheduler.add_job(print, "date", id="second", run_date="2099-09-10")
+        buffer = StringIO()
+        scheduler.export_jobs(buffer)
+        scheduler.remove_job("first")
+        scheduler.wakeup.reset_mock()
+
+        buffer.seek(0)
+        with pytest.raises(ConflictingIdError):
+            scheduler.import_jobs(buffer)
+
+        assert scheduler.get_job("first")
+        assert scheduler.wakeup.called
+
     def test_export_jobs_scheduler_not_started(self, scheduler):
         with pytest.raises(
             RuntimeError,

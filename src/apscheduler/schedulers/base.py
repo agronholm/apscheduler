@@ -882,16 +882,17 @@ class BaseScheduler(metaclass=ABCMeta):
             if (version := data.get("version", None)) != 1:
                 raise ValueError(f"unrecognized version: {version}")
 
-            for job_state in data["jobs"]:
-                job = object.__new__(Job)
-                job.__setstate__(job_state)
-                job._scheduler = self
-                job._jobstore_alias = jobstore
-                jobstore_instance.add_job(job)
-
-        # Notify the scheduler about the new jobs
-        if self.state == STATE_RUNNING:
-            self.wakeup()
+            try:
+                for job_state in data["jobs"]:
+                    job = object.__new__(Job)
+                    job.__setstate__(job_state)
+                    job._scheduler = self
+                    job._jobstore_alias = jobstore
+                    jobstore_instance.add_job(job)
+            finally:
+                # Notify the scheduler about the new jobs, even if a later job failed
+                if self.state == STATE_RUNNING:
+                    self.wakeup()
 
     @abstractmethod
     def wakeup(self):
