@@ -61,7 +61,7 @@ Schedulers in web apps
 The examples in the ``web`` directory demonstrate how to run the scheduler inside a web
 application (ASGI_ or WSGI_).
 
-The directory contains five modules:
+The directory contains six modules:
 
 - ``asgi_noframework.py``: Trivial ASGI_ application, with middleware that starts and
   stops the scheduler as part of the ASGI lifecycle
@@ -73,14 +73,29 @@ The directory contains five modules:
   background thread
 - ``wsgi_flask.py``: Trivial Flask_ application where the scheduler is started in a
   background thread
-
-.. note:: There is no Django example available yet.
+- ``wsgi_django.py``: Django_ application serving a periodically refreshed CSV export
 
 To run any of the ASGI_ examples::
 
     uvicorn <filename_without_py_extension>:app
 
-To run any of the WSGI_ examples::
+To run the Django_ example from the ``web`` directory, use a fresh working directory
+for the generated ``timesheet.csv``::
+
+    python -m pip install "apscheduler>=4.0.0a6,<5" django
+    mkdir timesheet-demo
+    cd timesheet-demo
+    python ../wsgi_django.py
+
+Download http://127.0.0.1:8000/timesheet.csv twice, at least ten seconds apart.
+The generation time changes while the total stays at 75 minutes. The last completed
+file survives a restart. The in-memory schedule is recreated at startup.
+
+This local demo uses the APScheduler 4 prerelease. Start the scheduler only in the
+main process. Starting one at import time could run the export once per server
+process.
+
+To run the other WSGI_ examples::
 
     uwsgi -T --http :8000 --wsgi-file <filename>
 
@@ -88,6 +103,7 @@ To run any of the WSGI_ examples::
 .. _WSGI: https://wsgi.readthedocs.io/en/latest/what.html
 .. _FastAPI: https://fastapi.tiangolo.com/
 .. _Starlette: https://www.starlette.io/
+.. _Django: https://www.djangoproject.com/
 .. _Flask: https://flask.palletsprojects.com/
 
 Separate scheduler and worker
