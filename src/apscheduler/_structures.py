@@ -16,7 +16,8 @@ from ._validators import if_not_unset, valid_metadata
 from .abc import Serializer, Trigger
 
 MetadataType: TypeAlias = dict[
-    str, str | int | bool | None | list["MetadataType"] | dict[str, "MetadataType"]
+    str,
+    str | int | float | bool | None | list["MetadataType"] | dict[str, "MetadataType"],
 ]
 
 
