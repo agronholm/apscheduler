@@ -159,6 +159,37 @@ class TestAsyncScheduler:
             assert scheduler.task_defaults.job_executor == "async"
             assert scheduler.state is RunState.stopped
 
+    async def test_stop_while_starting(self, mocker: MockerFixture) -> None:
+        """A stop requested during startup must not be lost."""
+        async with AsyncScheduler() as scheduler:
+            starting = anyio.Event()
+            release = anyio.Event()
+            armed = [False]
+            original_init = AsyncScheduler._ensure_services_initialized
+
+            async def slow_init(
+                self: AsyncScheduler, exit_stack: AsyncExitStack
+            ) -> None:
+                if armed[0]:
+                    starting.set()
+                    await release.wait()
+                await original_init(self, exit_stack)
+
+            mocker.patch.object(
+                AsyncScheduler, "_ensure_services_initialized", slow_init
+            )
+            armed[0] = True
+            with fail_after(10):
+                async with anyio.create_task_group() as task_group:
+                    task_group.start_soon(scheduler.start_in_background)
+                    await starting.wait()
+                    assert scheduler.state is RunState.starting
+                    await scheduler.stop()
+                    release.set()
+
+                assert scheduler.state is RunState.stopped
+                await scheduler.wait_until_stopped()
+
     async def test_subscribe_coroutine_function(self) -> None:
         received = anyio.Event()
 
