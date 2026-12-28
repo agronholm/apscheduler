@@ -115,7 +115,8 @@ def time_exists(dt: datetime) -> bool:
         forward daylight savings shift, otherwise ``True``
 
     """
-    return dt == datetime.fromtimestamp(dt.timestamp(), dt.tzinfo)
+    # fromtimestamp() fails on Windows for years after 3000
+    return dt == dt.astimezone(UTC).astimezone(dt.tzinfo)
 
 
 def current_async_library() -> str:

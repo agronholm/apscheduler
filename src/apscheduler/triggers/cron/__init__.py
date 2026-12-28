@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import datetime, tzinfo
+from datetime import UTC, datetime, tzinfo
 from typing import Any, ClassVar
 
 import attrs
@@ -208,9 +208,8 @@ class CronTrigger(Trigger):
             return dateval, fieldnum
 
         difference = datetime(**values) - dateval.replace(tzinfo=None)
-        dateval = datetime.fromtimestamp(
-            dateval.timestamp() + difference.total_seconds(), self.timezone
-        )
+        # Not fromtimestamp(): it fails on Windows for years after 3000
+        dateval = (dateval.astimezone(UTC) + difference).astimezone(self.timezone)
         return dateval, fieldnum
 
     def _set_field_value(
