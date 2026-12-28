@@ -93,6 +93,9 @@ APScheduler, see the :doc:`migration section <migration>`.
 - Fixed coalesced jobs inheriting a narrowed ``max_jitter`` cap from an earlier
   fire time, which under-jittered later jobs in the same batch
   (`#1222 <https://github.com/agronholm/apscheduler/pull/1222>`_; PR by @feiiiiii5)
+- Fixed ``run_job()`` waiting indefinitely if the job finished before ``add_job()``
+  returned its ID
+  (`#1287 <https://github.com/agronholm/apscheduler/pull/1287>`_)
 - Fixed ``MemoryDataStore`` sorting schedules by local clock time when clocks move
   back, which could delay schedules that were already due
   (`#1288 <https://github.com/agronholm/apscheduler/pull/1288>`_; PR by @loaff123)
