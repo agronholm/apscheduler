@@ -20,6 +20,25 @@ def test_bad_interval(timezone: ZoneInfo) -> None:
     exc.match("interval must be at least 1 day long")
 
 
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"years": -1},
+        {"months": -1},
+        {"weeks": -1},
+        {"days": -1},
+        {"years": 1, "months": -1},
+        {"years": 1, "months": -13},
+        {"weeks": 1, "days": -1},
+        {"weeks": 1, "days": -8},
+    ],
+)
+def test_negative_interval(timezone: ZoneInfo, kwargs) -> None:
+    """Negative interval components must be rejected instead of going backwards."""
+    with pytest.raises(ValueError, match="must not be negative"):
+        CalendarIntervalTrigger(**kwargs, timezone=timezone)
+
+
 def test_bad_start_end_dates(timezone: ZoneInfo) -> None:
     exc = pytest.raises(
         ValueError,

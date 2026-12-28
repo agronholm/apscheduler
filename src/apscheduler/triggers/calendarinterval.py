@@ -105,6 +105,13 @@ class CalendarIntervalTrigger(BaseTrigger):
         self.jitter = jitter
         self._time = time(hour, minute, second, tzinfo=self.timezone)
 
+        if self.years < 0 or self.months < 0 or self.weeks < 0 or self.days < 0:
+            raise ValueError(
+                "interval components must not be negative "
+                f"(got years={self.years}, months={self.months}, "
+                f"weeks={self.weeks}, days={self.days})"
+            )
+
         if self.years == self.months == self.weeks == self.days == 0:
             raise ValueError("interval must be at least 1 day long")
 
