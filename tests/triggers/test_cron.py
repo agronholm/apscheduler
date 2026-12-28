@@ -604,3 +604,8 @@ def test_exhaustion_when_no_matching_date_remains(utc_timezone):
     # during construction.
     trigger.start_time = datetime(9999, 12, 31, 23, 59, 59, tzinfo=utc_timezone)
     assert trigger.next() is None
+
+
+def test_date_that_never_occurs(timezone):
+    trigger = CronTrigger(day=31, month=2, timezone=timezone)
+    assert trigger.next() is None
