@@ -76,9 +76,12 @@ class IntervalTrigger(Trigger):
         if self._last_fire_time is None:
             self._last_fire_time = self.start_time
         else:
-            self._last_fire_time = (
-                self._last_fire_time.astimezone(UTC) + self._interval
-            ).astimezone(self.start_time.tzinfo)
+            try:
+                self._last_fire_time = (
+                    self._last_fire_time.astimezone(UTC) + self._interval
+                ).astimezone(self.start_time.tzinfo)
+            except OverflowError:
+                return None
 
         if self.end_time is None or self._last_fire_time.astimezone(
             UTC
