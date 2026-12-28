@@ -776,6 +776,70 @@ class TestAsyncScheduler:
                 assert jobs[0].scheduled_fire_time == now + timedelta(seconds=jitter)
                 assert jobs[0].original_scheduled_time == now
 
+    @pytest.mark.parametrize(
+        "first_fire_time, second_fire_time",
+        [
+            pytest.param(
+                datetime(2024, 10, 27, 2, 30),
+                datetime(2024, 10, 27, 2, fold=1),
+                id="fall-back",
+            ),
+            pytest.param(
+                datetime(2024, 3, 31, 1, 30),
+                datetime(2024, 3, 31, 3),
+                id="spring-forward",
+            ),
+        ],
+    )
+    async def test_jitter_across_dst_transition(
+        self,
+        mocker: MockerFixture,
+        first_fire_time: datetime,
+        second_fire_time: datetime,
+    ) -> None:
+        zone = ZoneInfo("Europe/Berlin")
+        fire_times = [
+            first_fire_time.replace(tzinfo=zone),
+            second_fire_time.replace(tzinfo=zone),
+        ]
+        # Always use the highest jitter the scheduler allows
+        mocker.patch("random.uniform", side_effect=lambda a, b: b)
+        trigger = IntervalTrigger(
+            minutes=30, start_time=fire_times[0], end_time=fire_times[1]
+        )
+        send, receive = create_memory_object_stream[Event](2)
+        with send, receive:
+            async with AsyncScheduler(role=SchedulerRole.scheduler) as scheduler:
+                scheduler.subscribe(send.send, JobAdded)
+                await scheduler.add_schedule(
+                    dummy_async_job,
+                    trigger,
+                    coalesce=CoalescePolicy.all,
+                    max_jitter=3600,
+                )
+                await scheduler.start_in_background()
+                with fail_after(3):
+                    for _ in fire_times:
+                        await receive.receive()
+
+                jobs = await scheduler.get_jobs()
+
+        # Aware datetimes sharing a time zone are compared by wall clock time, so
+        # convert them to UTC to compare the actual instants
+        jobs = sorted(
+            jobs,
+            key=lambda job: cast(datetime, job.scheduled_fire_time).astimezone(UTC),
+        )
+        # The two fire times are 30 minutes apart in real time
+        assert jobs[0].jitter == timedelta(minutes=30, microseconds=-1)
+        for job, fire_time in zip(jobs, fire_times, strict=True):
+            original_time = fire_time.astimezone(UTC)
+            assert job.jitter >= timedelta()
+            assert job.scheduled_fire_time
+            assert job.scheduled_fire_time.astimezone(UTC) == original_time + job.jitter
+            assert job.original_scheduled_time
+            assert job.original_scheduled_time.astimezone(UTC) == original_time
+
     async def test_jitter_coalesce_all(
         self, mocker: MockerFixture, timezone: ZoneInfo
     ) -> None:
