@@ -570,6 +570,10 @@ class SQLAlchemyDataStore(BaseExternalDataStore):
                 raise ConflictingIdError(schedule.id) from None
             elif conflict_policy is ConflictPolicy.replace:
                 del values["id"]
+                # A fresh schedule omits the lease fields, but updates such as
+                # pause_schedule() carry the existing lease forward.
+                values.setdefault("acquired_by", None)
+                values.setdefault("acquired_until", None)
                 update = (
                     self._t_schedules.update()
                     .where(self._t_schedules.c.id == schedule.id)
