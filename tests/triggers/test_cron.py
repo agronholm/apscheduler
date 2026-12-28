@@ -452,6 +452,22 @@ def test_dst_change2(
         assert str(next_date) == str(correct_next_date)
 
 
+def test_dst_spring_forward_midnight_not_skipped():
+    timezone = ZoneInfo("America/New_York")
+    trigger = CronTrigger(
+        hour=0,
+        minute=0,
+        timezone=timezone,
+        start_time=datetime(2026, 3, 7, tzinfo=timezone),
+    )
+    assert [str(trigger.next()) for _ in range(4)] == [
+        "2026-03-07 00:00:00-05:00",
+        "2026-03-08 00:00:00-05:00",
+        "2026-03-09 00:00:00-04:00",
+        "2026-03-10 00:00:00-04:00",
+    ]
+
+
 def test_zero_value(timezone):
     start_time = datetime(2020, 1, 1, tzinfo=timezone)
     trigger = CronTrigger(
