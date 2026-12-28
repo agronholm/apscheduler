@@ -11,12 +11,13 @@ from attrs.validators import and_, gt, instance_of, matches_re, min_len, optiona
 
 from ._converters import as_aware_datetime, as_enum, as_timedelta
 from ._enums import CoalescePolicy, JobOutcome
-from ._utils import UnsetValue, absolute_datetime_diff, unset
+from ._utils import UnsetValue, unset
 from ._validators import if_not_unset, valid_metadata
 from .abc import Serializer, Trigger
 
 MetadataType: TypeAlias = dict[
-    str, str | int | bool | None | list["MetadataType"] | dict[str, "MetadataType"]
+    str,
+    str | int | float | bool | None | list["MetadataType"] | dict[str, "MetadataType"],
 ]
 
 
@@ -232,10 +233,8 @@ class Schedule:
                     return True
                 elif other.next_fire_time is not None:
                     return False
-            elif diff := absolute_datetime_diff(
-                self.next_fire_time, other.next_fire_time
-            ):
-                return diff < 0
+            elif self.next_fire_time != other.next_fire_time:
+                return self.next_fire_time < other.next_fire_time
 
             return self.id < other.id
 

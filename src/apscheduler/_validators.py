@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from math import isfinite
 from typing import Any
 
 from attrs import Attribute
@@ -45,6 +46,12 @@ def valid_metadata(instance: Any, attribute: Attribute, value: Any) -> None:
                     raise ValueError(f"{path} has a non-string key ({k!r})")
 
                 check_value(f"{path}[{k!r}]", v)
+        elif isinstance(val, float) and not isfinite(val):
+            # NaN and the infinities have no JSON representation; the stdlib
+            # encoder would emit the non-standard NaN/Infinity tokens.
+            raise ValueError(
+                f"{path} has a value that is not JSON compatible: ({val!r})"
+            )
         elif not isinstance(val, (str, int, float, bool)):
             raise ValueError(
                 f"{path} has a value that is not JSON compatible: ({val!r})"
