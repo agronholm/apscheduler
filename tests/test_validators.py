@@ -19,7 +19,5 @@ def test_metadata_rejects_non_finite_floats(value: float) -> None:
 
 
 def test_metadata_accepts_finite_float() -> None:
-    task = Task(
-        id="task", func=None, job_executor="default", metadata={"value": 1.5}
-    )
+    task = Task(id="task", func=None, job_executor="default", metadata={"value": 1.5})
     assert task.metadata == {"value": 1.5}
