@@ -96,6 +96,9 @@ APScheduler, see the :doc:`migration section <migration>`.
 - Fixed ``MemoryDataStore`` sorting schedules by local clock time when clocks move
   back, which could delay schedules that were already due
   (`#1288 <https://github.com/agronholm/apscheduler/pull/1288>`_; PR by @loaff123)
+- Fixed ``MemoryDataStore`` leaking removed, finished, and replaced schedules in
+  ``_schedules_by_task_id``
+  (`#1299 <https://github.com/agronholm/apscheduler/pull/1299>`_; PR by @Jake-Jiahao-Pan)
 
 **4.0.0a6**
 

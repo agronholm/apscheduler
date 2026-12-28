@@ -105,7 +105,10 @@ class MemoryDataStore(BaseDataStore):
 
             index = self._find_schedule_index(old_schedule)
             del self._schedules[index]
-            self._schedules_by_task_id[old_schedule.task_id].remove(old_schedule)
+            old_task_schedules = self._schedules_by_task_id[old_schedule.task_id]
+            old_task_schedules.remove(old_schedule)
+            if not old_task_schedules:
+                del self._schedules_by_task_id[old_schedule.task_id]
 
         self._schedules_by_id[schedule.id] = schedule
         self._schedules_by_task_id[schedule.task_id].add(schedule)
@@ -134,6 +137,10 @@ class MemoryDataStore(BaseDataStore):
             schedule = self._schedules_by_id.pop(schedule_id, None)
             if schedule:
                 self._schedules.remove(schedule)
+                task_schedules = self._schedules_by_task_id[schedule.task_id]
+                task_schedules.remove(schedule)
+                if not task_schedules:
+                    del self._schedules_by_task_id[schedule.task_id]
                 event = ScheduleRemoved(
                     schedule_id=schedule.id,
                     task_id=schedule.task_id,
