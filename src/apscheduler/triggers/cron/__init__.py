@@ -207,11 +207,26 @@ class CronTrigger(Trigger):
         if fieldnum < 0:
             return dateval, fieldnum
 
-        difference = datetime(**values) - dateval.replace(tzinfo=None)
-        dateval = datetime.fromtimestamp(
+        target = datetime(**values)
+        difference = target - dateval.replace(tzinfo=None)
+        incremented = datetime.fromtimestamp(
             dateval.timestamp() + difference.total_seconds(), self.timezone
         )
-        return dateval, fieldnum
+
+        # Absolute-time arithmetic overshoots the target wall-clock time when the
+        # increment crosses a spring-forward transition (for example, incrementing
+        # the day from midnight lands at 01:00 the next day, skipping that day's
+        # midnight run). In that case, use the target wall-clock time directly,
+        # provided it exists and is still in the future. When the arithmetic
+        # undershoots instead (a repeated fall-back hour), keep it so the second
+        # occurrence of the repeated hour is not skipped, and when the target
+        # falls in a DST gap, keep it so we land after the gap.
+        if incremented.replace(tzinfo=None) > target:
+            candidate = target.replace(tzinfo=self.timezone, fold=dateval.fold)
+            if time_exists(candidate) and candidate > dateval:
+                return candidate, fieldnum
+
+        return incremented, fieldnum
 
     def _set_field_value(
         self, dateval: datetime, fieldnum: int, new_value: int
