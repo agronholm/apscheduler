@@ -811,6 +811,29 @@ Jobstore other:
             "timezone='Europe/Berlin')>"
         )
 
+    @pytest.mark.parametrize("paused", [False, True])
+    def test_import_jobs_wakeup(self, scheduler, paused):
+        scheduler.start(paused=True)
+        scheduler.add_job(
+            print,
+            "date",
+            run_date="2099-09-09 00:00:00+00:00",
+        )
+        buffer = StringIO()
+        scheduler.export_jobs(buffer)
+
+        new_scheduler = DummyScheduler()
+        new_scheduler.start(paused=paused)
+        new_scheduler.wakeup.reset_mock()
+        buffer.seek(0)
+        new_scheduler.import_jobs(buffer)
+
+        assert len(new_scheduler.get_jobs()) == 1
+        if paused:
+            assert not new_scheduler.wakeup.called
+        else:
+            new_scheduler.wakeup.assert_called_once_with()
+
     def test_export_jobs_scheduler_not_started(self, scheduler):
         with pytest.raises(
             RuntimeError,

@@ -6,6 +6,9 @@ APScheduler, see the :doc:`migration section <migration>`.
 
 **3.11.4**
 
+- Fixed ``import_jobs()`` not waking up a running scheduler, which could leave
+  imported jobs unprocessed until the previously scheduled wakeup time
+  (`#1272 <https://github.com/agronholm/apscheduler/issues/1272>`_)
 - Included job IDs in scheduler and executor log messages so adding, running,
   and removing jobs with the same name can be tracked
   (`#487 <https://github.com/agronholm/apscheduler/issues/487>`_; PR by @puzi12138)
