@@ -1018,3 +1018,104 @@ async def test_acquire_schedules_across_dst_fold(
             scheduler_id, timedelta(seconds=30), 1
         )
         assert [schedule.id for schedule in acquired] == [expected_id]
+
+
+async def test_memory_remove_schedules_cleans_task_index(
+    memory_store: MemoryDataStore, local_broker: EventBroker, logger: Logger
+) -> None:
+    import gc
+    import weakref
+
+    class Payload:
+        pass
+
+    async with AsyncExitStack() as exit_stack:
+        await local_broker.start(exit_stack, logger)
+        await memory_store.start(exit_stack, local_broker, logger)
+
+        payload = Payload()
+        payload_ref = weakref.ref(payload)
+        schedule1 = Schedule(
+            id="s1",
+            task_id="task1",
+            trigger=DateTrigger(datetime(2020, 9, 13, tzinfo=UTC)),
+            args=(payload,),
+            job_executor="default",
+            next_fire_time=datetime(2020, 9, 13, tzinfo=UTC),
+        )
+        schedule2 = Schedule(
+            id="s2",
+            task_id="task1",
+            trigger=DateTrigger(datetime(2020, 9, 14, tzinfo=UTC)),
+            job_executor="default",
+            next_fire_time=datetime(2020, 9, 14, tzinfo=UTC),
+        )
+        await memory_store.add_schedule(schedule1, ConflictPolicy.exception)
+        await memory_store.add_schedule(schedule2, ConflictPolicy.exception)
+        assert len(memory_store._schedules_by_task_id["task1"]) == 2
+
+        del payload, schedule1
+        await memory_store.remove_schedules(["s1"])
+        gc.collect()
+
+        assert memory_store._schedules_by_task_id["task1"] == {schedule2}
+        assert payload_ref() is None
+
+        await memory_store.remove_schedules(["s2"])
+        assert "task1" not in memory_store._schedules_by_task_id
+
+
+async def test_memory_replace_schedule_different_task_cleans_old_task_index(
+    memory_store: MemoryDataStore, local_broker: EventBroker, logger: Logger
+) -> None:
+    async with AsyncExitStack() as exit_stack:
+        await local_broker.start(exit_stack, logger)
+        await memory_store.start(exit_stack, local_broker, logger)
+
+        trigger = DateTrigger(datetime(2020, 9, 13, tzinfo=UTC))
+        await memory_store.add_schedule(
+            Schedule(
+                id="s1",
+                task_id="task1",
+                trigger=trigger,
+                job_executor="default",
+                next_fire_time=trigger.run_time,
+            ),
+            ConflictPolicy.exception,
+        )
+        await memory_store.add_schedule(
+            Schedule(
+                id="s1",
+                task_id="task2",
+                trigger=trigger,
+                job_executor="default",
+                next_fire_time=trigger.run_time,
+            ),
+            ConflictPolicy.replace,
+        )
+
+        assert "task1" not in memory_store._schedules_by_task_id
+        assert len(memory_store._schedules_by_task_id["task2"]) == 1
+
+
+async def test_memory_cleanup_finished_schedule_cleans_task_index(
+    memory_store: MemoryDataStore, local_broker: EventBroker, logger: Logger
+) -> None:
+    async with AsyncExitStack() as exit_stack:
+        await local_broker.start(exit_stack, logger)
+        await memory_store.start(exit_stack, local_broker, logger)
+
+        await memory_store.add_schedule(
+            Schedule(
+                id="finished",
+                task_id="task1",
+                trigger=DateTrigger(datetime(2020, 9, 13, tzinfo=UTC)),
+                job_executor="default",
+                next_fire_time=None,
+            ),
+            ConflictPolicy.exception,
+        )
+        await memory_store.cleanup()
+
+        assert not await memory_store.get_schedules()
+        assert "task1" not in memory_store._schedules_by_task_id
