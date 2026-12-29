@@ -114,22 +114,6 @@ class TestAndTrigger:
 
         assert trigger.next() is None
 
-    def test_empty_triggers_rejected(self):
-        with pytest.raises(ValueError, match="Length of 'triggers' must be >= 1"):
-            AndTrigger([])
-
-    @pytest.mark.parametrize("threshold", [-1, timedelta(seconds=-1)])
-    def test_negative_threshold_rejected(self, threshold):
-        trigger = IntervalTrigger(seconds=10)
-        with pytest.raises(ValueError, match="'threshold' must be >= 0:00:00"):
-            AndTrigger([trigger], threshold=threshold)
-
-    @pytest.mark.parametrize("max_iterations", [0, -1])
-    def test_non_positive_max_iterations_rejected(self, max_iterations):
-        trigger = IntervalTrigger(seconds=10)
-        with pytest.raises(ValueError, match="'max_iterations' must be > 0"):
-            AndTrigger([trigger], max_iterations=max_iterations)
-
     def test_only_earliest_trigger_advances(self, timezone):
         start_time = datetime(2020, 5, 16, 14, 17, 30, tzinfo=timezone)
 
@@ -181,6 +165,22 @@ class TestAndTrigger:
             trigger = serializer.deserialize(serializer.serialize(trigger))
 
         pytest.raises(MaxIterationsReached, trigger.next)
+
+    def test_empty_triggers_rejected(self):
+        with pytest.raises(ValueError, match="Length of 'triggers' must be >= 1"):
+            AndTrigger([])
+
+    @pytest.mark.parametrize("threshold", [-1, timedelta(seconds=-1)])
+    def test_negative_threshold_rejected(self, threshold):
+        trigger = IntervalTrigger(seconds=10)
+        with pytest.raises(ValueError, match="'threshold' must be >= 0:00:00"):
+            AndTrigger([trigger], threshold=threshold)
+
+    @pytest.mark.parametrize("max_iterations", [0, -1])
+    def test_non_positive_max_iterations_rejected(self, max_iterations):
+        trigger = IntervalTrigger(seconds=10)
+        with pytest.raises(ValueError, match="'max_iterations' must be > 0"):
+            AndTrigger([trigger], max_iterations=max_iterations)
 
     def test_repr(self, timezone, serializer):
         start_time = datetime(2020, 5, 16, 14, 17, 30, 254212, tzinfo=timezone)
