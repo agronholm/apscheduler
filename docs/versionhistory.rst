@@ -96,6 +96,8 @@ APScheduler, see the :doc:`migration section <migration>`.
 - Fixed ``MemoryDataStore`` sorting schedules by local clock time when clocks move
   back, which could delay schedules that were already due
   (`#1288 <https://github.com/agronholm/apscheduler/pull/1288>`_; PR by @loaff123)
+- Fixed ``unpause_schedule()`` keeping a past fire time or skipping a future one when
+  ``resume_from`` falls in the repeated hour at the end of daylight saving time
 
 **4.0.0a6**
 

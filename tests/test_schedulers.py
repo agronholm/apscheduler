@@ -370,6 +370,26 @@ class TestAsyncScheduler:
                 assert event.task_id == f"{__name__}:dummy_async_job"
                 assert not event.finished
 
+    @pytest.mark.parametrize("minute, fold", [(50, 0), (15, 1)])
+    async def test_unpause_schedule_across_dst_fold(
+        self, timezone: ZoneInfo, minute: int, fold: int
+    ) -> None:
+        # In Berlin the clock goes from 02:59 back to 02:00.
+        first = datetime(2025, 10, 26, 2, 45, tzinfo=timezone)
+        second = first.replace(minute=15, fold=1)
+        trigger = OrTrigger([DateTrigger(first), DateTrigger(second)])
+        async with AsyncScheduler() as scheduler:
+            schedule_id = await scheduler.add_schedule(
+                dummy_async_job, trigger, paused=True
+            )
+            await scheduler.unpause_schedule(
+                schedule_id, resume_from=first.replace(minute=minute, fold=fold)
+            )
+
+            schedule = await scheduler.get_schedule(schedule_id)
+            assert schedule.next_fire_time is not None
+            assert schedule.next_fire_time.astimezone(UTC) == second.astimezone(UTC)
+
     async def test_add_job_wait_result(self, raw_datastore: DataStore) -> None:
         send, receive = create_memory_object_stream[Event](2)
         async with AsyncExitStack() as exit_stack:

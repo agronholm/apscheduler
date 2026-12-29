@@ -624,6 +624,9 @@ class AsyncScheduler:
 
         if resume_from == "now":
             resume_from = datetime.now(tz=UTC)
+        elif resume_from is not None and resume_from.utcoffset() is not None:
+            # Comparisons within the same time zone ignore the fold flag.
+            resume_from = resume_from.astimezone(UTC)
 
         if resume_from is None:
             next_fire_time = schedule.next_fire_time
