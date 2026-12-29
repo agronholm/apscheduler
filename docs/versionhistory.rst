@@ -98,6 +98,7 @@ APScheduler, see the :doc:`migration section <migration>`.
   (`#1288 <https://github.com/agronholm/apscheduler/pull/1288>`_; PR by @loaff123)
 - Fixed ``unpause_schedule()`` keeping a past fire time or skipping a future one when
   ``resume_from`` falls in the repeated hour at the end of daylight saving time
+  (`#1302 <https://github.com/agronholm/apscheduler/pull/1302>`_; PR by @jay3393)
 
 **4.0.0a6**
 
