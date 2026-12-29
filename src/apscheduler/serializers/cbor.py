@@ -8,8 +8,14 @@ import attrs
 from cbor2 import CBOREncoder, CBOREncodeTypeError, dumps, loads
 
 from .. import DeserializationError, SerializationError
-from .._marshalling import marshal_object, marshal_timezone, unmarshal_object
+from .._marshalling import (
+    marshal_object,
+    marshal_timezone,
+    restrict_unmarshalling,
+    unmarshal_object,
+)
 from ..abc import Serializer
+from ._allowlist import allowed_class_refs
 
 
 @attrs.define(kw_only=True, eq=False)
@@ -20,12 +26,18 @@ class CBORSerializer(Serializer):
     Can serialize types not normally CBOR serializable, if they implement
     ``__getstate__()`` and ``__setstate__()``.
 
+    For security reasons, only the built-in triggers, built-in exception classes and the
+    classes listed in ``allowed_types`` can be deserialized this way.
+
     :param type_tag: CBOR tag number for indicating arbitrary serialized object
+    :param allowed_types: additional classes (such as custom triggers) that are allowed
+        to be deserialized
     :param dump_options: keyword arguments passed to :func:`cbor2.dumps`
     :param load_options: keyword arguments passed to :func:`cbor2.loads`
     """
 
     type_tag: int = 4664
+    allowed_types: tuple[type, ...] = attrs.field(default=(), converter=tuple)
     dump_options: dict[str, Any] = attrs.field(factory=dict)
     load_options: dict[str, Any] = attrs.field(factory=dict)
 
@@ -64,6 +76,7 @@ class CBORSerializer(Serializer):
 
     def deserialize(self, serialized: bytes):
         try:
-            return loads(serialized, **self.load_options)
+            with restrict_unmarshalling(allowed_class_refs(self.allowed_types)):
+                return loads(serialized, **self.load_options)
         except Exception as exc:
             raise DeserializationError from exc
