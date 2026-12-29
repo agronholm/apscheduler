@@ -414,6 +414,43 @@ async def test_acquire_schedules_lock_timeout(
     assert acquired3[0].id == "s1"
 
 
+@pytest.mark.parametrize("restore_before_release", [False, True])
+async def test_remove_task_with_pending_jobs(
+    memory_store: MemoryDataStore,
+    local_broker: EventBroker,
+    logger: Logger,
+    restore_before_release: bool,
+) -> None:
+    async with AsyncExitStack() as exit_stack:
+        await local_broker.start(exit_stack, logger)
+        await memory_store.start(exit_stack, local_broker, logger)
+        task = Task(id="a", func=None, job_executor="async", max_running_jobs=1)
+        await memory_store.add_task(task)
+        await memory_store.add_task(Task(id="b", func=None, job_executor="async"))
+        running = Job(task_id="a", executor="async")
+        waiting = Job(task_id="a", executor="async")
+        other = Job(task_id="b", executor="async")
+        for job in (running, waiting, other):
+            await memory_store.add_job(job)
+
+        lease = timedelta(seconds=30)
+        assert await memory_store.acquire_jobs("worker1", lease, 1) == [running]
+        await memory_store.remove_task("a")
+        replacement = Task(id="a", func=None, job_executor="async", max_running_jobs=1)
+        if restore_before_release:
+            await memory_store.add_task(replacement)
+
+        # The other task must still run, but the waiting job cannot start yet.
+        assert await memory_store.acquire_jobs("worker2", lease) == [other]
+        result = JobResult.from_job(running, JobOutcome.success)
+        await memory_store.release_job("worker1", running, result)
+        if not restore_before_release:
+            await memory_store.add_task(replacement)
+
+        assert (await memory_store.get_task("a")).running_jobs == 0
+        assert await memory_store.acquire_jobs("worker2", lease) == [waiting]
+
+
 async def test_acquire_multiple_workers(datastore: DataStore) -> None:
     await datastore.add_task(
         Task(id="task1", func="contextlib:asynccontextmanager", job_executor="async")
