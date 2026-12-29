@@ -73,6 +73,10 @@ class MemoryDataStore(BaseDataStore):
             self._tasks[task.id] = task
             await self._event_broker.publish(TaskUpdated(task_id=task.id))
         else:
+            # Removing a task does not cancel its outstanding jobs.
+            if jobs := self._jobs_by_task_id.get(task.id):
+                task.running_jobs = sum(job.acquired_by is not None for job in jobs)
+
             self._tasks[task.id] = task
             await self._event_broker.publish(TaskAdded(task_id=task.id))
 
@@ -241,7 +245,9 @@ class MemoryDataStore(BaseDataStore):
         jobs: list[Job] = []
         job_results: dict[Job, JobResult] = {}
         for job in self._jobs_by_id.values():
-            task = self._tasks[job.task_id]
+            task = self._tasks.get(job.task_id)
+            if task is None:
+                continue
 
             # Skip already acquired jobs (unless the acquisition lock has expired)
             if job.acquired_until is not None:
@@ -304,8 +310,8 @@ class MemoryDataStore(BaseDataStore):
             self._job_results[result.job_id] = result
 
         # Decrement the number of running jobs for this task
-        if job.acquired_by:
-            self._tasks[job.task_id].running_jobs -= 1
+        if job.acquired_by and (task := self._tasks.get(job.task_id)):
+            task.running_jobs -= 1
 
         # Delete the job
         job = self._jobs_by_id.pop(result.job_id)
