@@ -19,6 +19,7 @@ APScheduler, see the :doc:`migration section <migration>`.
 - Dropped support for Python 3.9 and 3.10
 - Fixed ``MemoryDataStore`` failing to acquire or release jobs after a task was removed
   and losing track of running jobs if the task was added again
+  (`#1301 <https://github.com/agronholm/apscheduler/pull/1301>`_; PR by @linhongyu510)
 - Fixed an issue where ``CronTrigger`` does not convert ``start_time`` to ``self.timezone``
   (`#1061 <https://github.com/agronholm/apscheduler/issues/1061>`_; PR by @jonasitzmann)
 - Fixed an issue where ``CronTrigger.next()`` returned a non-existing date on a DST change
