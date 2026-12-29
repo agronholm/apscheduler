@@ -15,15 +15,18 @@ __all__ = (
     "obj_to_ref",
     "ref_to_obj",
     "undefined",
+    "unpickle_job_state",
     "utc_timestamp_to_datetime",
 )
 
+import pickle
 import re
 import sys
 from calendar import timegm
 from datetime import date, datetime, time, timedelta, timezone, tzinfo
 from functools import partial
 from inspect import isbuiltin, isclass, isfunction, ismethod, signature
+from io import BytesIO
 
 if sys.version_info < (3, 14):
     from asyncio import iscoroutinefunction
@@ -490,3 +493,34 @@ def localize(dt, tzinfo):
         return tzinfo.localize(dt)
 
     return normalize(dt.replace(tzinfo=tzinfo))
+
+
+class _JobStateUnpickler(pickle.Unpickler):
+    """
+    Unpickler that doesn't need the time zone libraries used by older versions.
+
+    Jobs stored by APScheduler 3.10 or earlier can refer to pytz, or to
+    pytz_deprecation_shim if tzlocal 3 or 4 provided the local time zone. If the library
+    is not installed, equivalent time zones from the standard library are used instead.
+    """
+
+    _replacements = {
+        ("pytz", "_p"): lambda zone, *args: astimezone(zone),
+        ("pytz", "_UTC"): lambda: timezone.utc,
+        ("pytz", "FixedOffset"): lambda minutes: timezone(timedelta(minutes=minutes)),
+        ("pytz_deprecation_shim._impl", "wrap_zone"): lambda tz, key: tz,
+    }
+
+    def find_class(self, module, name):
+        try:
+            return super().find_class(module, name)
+        except ModuleNotFoundError:
+            if (module, name) not in self._replacements:
+                raise
+
+            return self._replacements[module, name]
+
+
+def unpickle_job_state(data):
+    """Load pickled job state, including that stored by older versions."""
+    return _JobStateUnpickler(BytesIO(data)).load()

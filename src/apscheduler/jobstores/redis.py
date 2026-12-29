@@ -3,7 +3,11 @@ from datetime import datetime, timezone
 
 from apscheduler.job import Job
 from apscheduler.jobstores.base import BaseJobStore, ConflictingIdError, JobLookupError
-from apscheduler.util import datetime_to_utc_timestamp, utc_timestamp_to_datetime
+from apscheduler.util import (
+    datetime_to_utc_timestamp,
+    unpickle_job_state,
+    utc_timestamp_to_datetime,
+)
 
 try:
     from redis import Redis
@@ -128,7 +132,7 @@ class RedisJobStore(BaseJobStore):
         self.redis.connection_pool.disconnect()
 
     def _reconstitute_job(self, job_state):
-        job_state = pickle.loads(job_state)
+        job_state = unpickle_job_state(job_state)
         job = Job.__new__(Job)
         job.__setstate__(job_state)
         job._scheduler = self._scheduler

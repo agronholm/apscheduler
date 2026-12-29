@@ -8,6 +8,7 @@ from apscheduler.jobstores.base import BaseJobStore, ConflictingIdError, JobLook
 from apscheduler.util import (
     datetime_to_utc_timestamp,
     maybe_ref,
+    unpickle_job_state,
     utc_timestamp_to_datetime,
 )
 
@@ -70,7 +71,7 @@ class ZooKeeperJobStore(BaseJobStore):
         node_path = self.path + "/" + str(job_id)
         try:
             content, _ = self.client.get(node_path)
-            doc = pickle.loads(content)
+            doc = unpickle_job_state(content)
             job = self._reconstitute_job(doc["job_state"])
             return job
         except BaseException:
@@ -162,7 +163,7 @@ class ZooKeeperJobStore(BaseJobStore):
             try:
                 node_path = self.path + "/" + node_name
                 content, _ = self.client.get(node_path)
-                doc = pickle.loads(content)
+                doc = unpickle_job_state(content)
                 job_def = {
                     "job_id": node_name,
                     "next_run_time": doc["next_run_time"]

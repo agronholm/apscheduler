@@ -4,6 +4,13 @@ Version history
 To find out how to migrate your application from a previous version of
 APScheduler, see the :doc:`migration section <migration>`.
 
+**UNRELEASED**
+
+- Fixed jobs stored by APScheduler 3.10 or earlier being removed from the job store if
+  pytz or ``pytz_deprecation_shim`` is no longer installed
+  (`#1084 <https://github.com/agronholm/apscheduler/discussions/1084>`_;
+  PR by @Muneeb759)
+
 **3.11.4**
 
 - Included job IDs in scheduler and executor log messages so adding, running,
