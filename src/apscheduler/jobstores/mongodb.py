@@ -6,6 +6,7 @@ from apscheduler.jobstores.base import BaseJobStore, ConflictingIdError, JobLook
 from apscheduler.util import (
     datetime_to_utc_timestamp,
     maybe_ref,
+    unpickle_job_state,
     utc_timestamp_to_datetime,
 )
 
@@ -127,7 +128,7 @@ class MongoDBJobStore(BaseJobStore):
         self.client.close()
 
     def _reconstitute_job(self, job_state):
-        job_state = pickle.loads(job_state)
+        job_state = unpickle_job_state(job_state)
         job = Job.__new__(Job)
         job.__setstate__(job_state)
         job._scheduler = self._scheduler

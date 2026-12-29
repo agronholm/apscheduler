@@ -24,6 +24,7 @@ from apscheduler.util import (
     maybe_ref,
     obj_to_ref,
     ref_to_obj,
+    unpickle_job_state,
     utc_timestamp_to_datetime,
 )
 
@@ -501,3 +502,20 @@ class TestIsCoroutineFunctionPartial:
 
     def test_coro_partial(self):
         assert iscoroutinefunction_partial(partial(self.a_coro, 1))
+
+
+def test_unpickle_job_state_without_pytz_deprecation_shim(monkeypatch):
+    """Test unpickling a local time zone from tzlocal 3 or 4, which used the shim."""
+    monkeypatch.setitem(sys.modules, "pytz_deprecation_shim", None)
+    data = (
+        b"cpytz_deprecation_shim._impl\nwrap_zone\n"
+        b"(c"
+        + ZoneInfo.__module__.encode()
+        + b"\nZoneInfo\n(VEurope/Berlin\ntRVEurope/Berlin\ntR."
+    )
+    assert unpickle_job_state(data) == ZoneInfo("Europe/Berlin")
+
+
+def test_unpickle_job_state_missing_module():
+    with pytest.raises(ModuleNotFoundError, match="nonexistent"):
+        unpickle_job_state(b"cnonexistent\nfunc\n.")

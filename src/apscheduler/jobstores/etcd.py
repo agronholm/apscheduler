@@ -6,6 +6,7 @@ from apscheduler.jobstores.base import BaseJobStore, ConflictingIdError, JobLook
 from apscheduler.util import (
     datetime_to_utc_timestamp,
     maybe_ref,
+    unpickle_job_state,
     utc_timestamp_to_datetime,
 )
 
@@ -56,7 +57,7 @@ class EtcdJobStore(BaseJobStore):
         node_path = self.path + "/" + str(job_id)
         try:
             content, _ = self.client.get(node_path)
-            content = pickle.loads(content)
+            content = unpickle_job_state(content)
             job = self._reconstitute_job(content["job_state"])
             return job
         except BaseException:
@@ -142,14 +143,14 @@ class EtcdJobStore(BaseJobStore):
 
         for doc, _ in all_ids:
             try:
-                content = pickle.loads(doc)
+                content = unpickle_job_state(doc)
                 job_record = {
                     "next_run_time": content["next_run_time"],
                     "job": self._reconstitute_job(content["job_state"]),
                 }
                 jobs.append(job_record)
             except BaseException:
-                content = pickle.loads(doc)
+                content = unpickle_job_state(doc)
                 failed_id = content["job_state"]["id"]
                 failed_job_ids.append(failed_id)
                 self._logger.exception(

@@ -1,6 +1,8 @@
+import sys
 from datetime import datetime
 
 import pytest
+import pytz
 
 from apscheduler.jobstores.base import ConflictingIdError, JobLookupError
 from apscheduler.jobstores.memory import MemoryJobStore
@@ -501,3 +503,26 @@ def test_etcd_client_ref():
     finally:
         etcd_client.close()
         del etcd_client
+
+
+@pytest.mark.parametrize(
+    "tz",
+    [
+        pytest.param(pytz.timezone("Europe/Berlin"), id="zone"),
+        pytest.param(pytz.utc, id="utc"),
+        pytest.param(pytz.FixedOffset(240), id="offset"),
+    ],
+)
+def test_restore_job_without_pytz(persistent_jobstore, create_job, monkeypatch, tz):
+    """Test that jobs stored by APScheduler 3.10 or earlier don't need pytz."""
+    run_date = tz.localize(datetime(2027, 6, 1, 9))
+    job = create_job(
+        func=dummy_job, trigger_args={"run_date": run_date}, next_run_time=run_date
+    )
+    persistent_jobstore.add_job(job)
+
+    monkeypatch.setitem(sys.modules, "pytz", None)
+    restored_job = persistent_jobstore.get_all_jobs()[0]
+
+    assert restored_job.next_run_time.isoformat() == run_date.isoformat()
+    assert restored_job.trigger.run_date.isoformat() == run_date.isoformat()
