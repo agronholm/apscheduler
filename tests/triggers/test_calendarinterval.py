@@ -39,6 +39,21 @@ def test_end_date(timezone, serializer):
     assert trigger.next() is None
 
 
+def test_skipped_date():
+    """Apia skipped December 30, 2011 when it moved across the date line."""
+    timezone = ZoneInfo("Pacific/Apia")
+    trigger = CalendarIntervalTrigger(
+        days=1,
+        hour=12,
+        start_date=date(2011, 12, 29),
+        end_date=date(2011, 12, 31),
+        timezone=timezone,
+    )
+    assert trigger.next() == datetime(2011, 12, 29, 12, tzinfo=timezone)
+    assert trigger.next() == datetime(2011, 12, 31, 12, tzinfo=timezone)
+    assert trigger.next() is None
+
+
 def test_missing_time(timezone, serializer):
     """
     Test that if the designated time does not exist on a day due to a forward DST shift,
