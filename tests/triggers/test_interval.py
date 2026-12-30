@@ -79,6 +79,28 @@ def test_elapsed_interval_across_dst(start_time, timezone):
         assert trigger.next().isoformat() == expected.astimezone(timezone).isoformat()
 
 
+@pytest.mark.parametrize(
+    "cutoff",
+    [
+        datetime(2026, 3, 29, 1, 0, tzinfo=UTC),
+        datetime(2026, 10, 25, 1, 0, tzinfo=UTC),
+    ],
+    ids=["spring-forward", "fall-back"],
+)
+def test_coalesce_through_dst(cutoff, timezone, serializer):
+    start = (cutoff - timedelta(hours=1)).astimezone(timezone)
+    trigger = IntervalTrigger(start_time=start, minutes=15)
+    assert trigger.next() == start
+    assert (
+        trigger._next_for_coalescing(cutoff).isoformat()
+        == cutoff.astimezone(timezone).isoformat()
+    )
+    if serializer:
+        trigger = serializer.deserialize(serializer.serialize(trigger))
+
+    assert trigger.next().astimezone(UTC) == cutoff + timedelta(minutes=15)
+
+
 def test_end_time_in_second_fold(timezone):
     # end_time is earlier than start_time in wall time, but 30 minutes later in UTC
     start_time = datetime(2026, 10, 25, 2, 45, tzinfo=timezone)

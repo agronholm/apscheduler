@@ -66,6 +66,7 @@ from ..eventbrokers.local import LocalEventBroker
 from ..executors.async_ import AsyncJobExecutor
 from ..executors.subprocess import ProcessPoolJobExecutor
 from ..executors.thread import ThreadPoolJobExecutor
+from ..triggers.interval import IntervalTrigger
 
 _microsecond_delta = timedelta(microseconds=1)
 _zero_timedelta = timedelta()
@@ -973,7 +974,14 @@ class AsyncScheduler:
                         # Calculate a next fire time for the schedule, if possible
                         fire_times = [schedule.next_fire_time]
                         next_fire_time: datetime | None = None
-                        calculate_next = schedule.trigger.next
+                        trigger = schedule.trigger
+                        calculate_next = trigger.next
+                        # Subclasses may define their own sequence of fire times.
+                        if (
+                            type(trigger) is IntervalTrigger
+                            and schedule.coalesce is not CoalescePolicy.all
+                        ):
+                            calculate_next = partial(trigger._next_for_coalescing, now)
                         while True:
                             try:
                                 fire_time = calculate_next()
