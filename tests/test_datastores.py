@@ -6,9 +6,10 @@ from contextlib import AsyncExitStack, asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from logging import Logger
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Never
 from unittest.mock import Mock
 from urllib.parse import unquote
+from uuid import UUID
 from zoneinfo import ZoneInfo
 
 import anyio
@@ -152,6 +153,37 @@ async def test_add_schedules(datastore: DataStore, schedules: list[Schedule]) ->
         assert event.schedule_id == schedule.id
         assert event.task_id == schedule.task_id
         assert event.next_fire_time == schedule.next_fire_time
+
+
+async def test_memory_schedule_lookup_without_scan(schedules: list[Schedule]) -> None:
+    class Schedules(list[Schedule]):
+        def __iter__(self) -> Never:
+            pytest.fail("Scanned all schedules")
+
+    store = MemoryDataStore(
+        schedules=Schedules(schedules),
+        schedules_by_id={schedule.id: schedule for schedule in schedules},
+    )
+    assert await store.get_schedules({"s2"}) == [schedules[1]]
+    assert await store.get_schedules({"missing"}) == []
+    assert await store.get_schedules(set()) == []
+
+
+async def test_memory_schedule_filter_fallback(schedules: list[Schedule]) -> None:
+    class AllSchedules(set[str]):
+        def __contains__(self, value: object) -> bool:
+            return True
+
+    store = MemoryDataStore(
+        schedules=schedules,
+        schedules_by_id={schedule.id: schedule for schedule in schedules},
+    )
+    assert await store.get_schedules(AllSchedules()) == schedules
+    assert await store.get_schedules(AllSchedules({"s1"})) == schedules
+
+    # A failed insertion can leave a schedule in the index but not in the list.
+    store = MemoryDataStore(schedules_by_id={"s1": schedules[0]})
+    assert await store.get_schedules({"s1"}) == []
 
 
 async def test_replace_schedules(
@@ -412,6 +444,25 @@ async def test_acquire_schedules_lock_timeout(
     )
     assert len(acquired3) == 1
     assert acquired3[0].id == "s1"
+
+
+async def test_memory_job_lookup_without_scan() -> None:
+    class JobsById(dict[UUID, Job]):
+        def values(self) -> Never:
+            pytest.fail("Scanned all jobs")
+
+    job = Job(task_id="task1", executor="async")
+    store = MemoryDataStore(jobs_by_id=JobsById({job.id: job}))
+    assert await store.get_jobs(iter([job.id, job.id])) == [job]
+    assert await store.get_jobs([UUID(int=0)]) == []
+    assert await store.get_jobs(iter([])) == []
+
+
+async def test_memory_job_filter_order() -> None:
+    jobs = [Job(task_id="task1", executor="async") for _ in range(3)]
+    store = MemoryDataStore(jobs_by_id={job.id: job for job in jobs})
+    ids = iter([jobs[2].id, UUID(int=0), jobs[0].id, jobs[2].id])
+    assert await store.get_jobs(ids) == [jobs[0], jobs[2]]
 
 
 async def test_acquire_multiple_workers(datastore: DataStore) -> None:
