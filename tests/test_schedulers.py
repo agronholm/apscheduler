@@ -678,6 +678,37 @@ class TestAsyncScheduler:
             with pytest.raises(WouldBlock):
                 receive.receive_nowait()
 
+    @pytest.mark.parametrize(
+        "coalesce", [CoalescePolicy.earliest, CoalescePolicy.latest]
+    )
+    async def test_coalesce_interval_backlog(
+        self, coalesce: CoalescePolicy, mocker: MockerFixture
+    ) -> None:
+        # Stop between two ticks so that the expected run time is independent of now.
+        start = datetime(2020, 1, 1, tzinfo=UTC)
+        end = start + timedelta(seconds=1000, microseconds=1)
+        trigger = IntervalTrigger(start_time=start, end_time=end, seconds=1)
+        async with AsyncScheduler(role=SchedulerRole.scheduler) as scheduler:
+            await scheduler.add_schedule(
+                dummy_async_job, trigger, id="interval", coalesce=coalesce
+            )
+            next_call = mocker.spy(IntervalTrigger, "next")
+            updated = anyio.Event()
+            scheduler.subscribe(lambda event: updated.set(), ScheduleUpdated)
+            await scheduler.start_in_background()
+            with fail_after(3):
+                await updated.wait()
+
+            [job] = await scheduler.get_jobs()
+            expected = (
+                start
+                if coalesce is CoalescePolicy.earliest
+                else end.replace(microsecond=0)
+            )
+            assert job.scheduled_fire_time == expected
+            assert (await scheduler.get_schedule("interval")).next_fire_time is None
+            assert next_call.call_count <= 2
+
     async def test_trigger_error(self) -> None:
         start_time = datetime.now(UTC) - timedelta(seconds=5)
         # Yields one fire time, then raises MaxIterationsReached on the next call

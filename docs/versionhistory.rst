@@ -96,6 +96,9 @@ APScheduler, see the :doc:`migration section <migration>`.
 - Fixed ``MemoryDataStore`` sorting schedules by local clock time when clocks move
   back, which could delay schedules that were already due
   (`#1288 <https://github.com/agronholm/apscheduler/pull/1288>`_; PR by @loaff123)
+- Sped up processing overdue ``IntervalTrigger`` schedules by skipping intervening run
+  times when coalescing them into a single job
+  (`#1307 <https://github.com/agronholm/apscheduler/pull/1307>`_; PR by @ZhangBlossom)
 
 **4.0.0a6**
 

@@ -506,6 +506,12 @@ The possible values are:
 * :data:`~CoalescePolicy.all`: queue one job for **each** of the calculated
   run times
 
+When a schedule uses :class:`~triggers.interval.IntervalTrigger` with ``latest`` or
+``earliest``, the scheduler can skip over missed intervals in one step. For example,
+after an hour of downtime, a schedule that fires every second can queue one job
+without stepping through all 3,600 run times. With ``all``, each run time still
+produces its own job.
+
 The biggest difference between the first two options is how the designated run time, and
 by extension, the starting deadline for the job is selected. With the first option,
 the job is less likely to be skipped due to being started late since the latest of all

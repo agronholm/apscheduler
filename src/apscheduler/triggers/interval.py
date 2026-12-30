@@ -87,6 +87,25 @@ class IntervalTrigger(Trigger):
         else:
             return None
 
+    def _next_for_coalescing(self, now: datetime) -> datetime | None:
+        """Return the last due fire time, or the next one if none are due."""
+        fire_time = self.next()
+        if fire_time is None or fire_time >= now:
+            return fire_time
+
+        # Count elapsed intervals in UTC, including a tick exactly at the cutoff.
+        cutoff = (
+            now if self.end_time is None else min(now, self.end_time.astimezone(UTC))
+        )
+        first = fire_time.astimezone(UTC)
+        intervals = (cutoff - first) // self._interval
+        if intervals:
+            self._last_fire_time = (first + intervals * self._interval).astimezone(
+                self.start_time.tzinfo
+            )
+
+        return self._last_fire_time
+
     def __getstate__(self) -> dict[str, Any]:
         return {
             "version": 1,
