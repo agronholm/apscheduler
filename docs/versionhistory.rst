@@ -98,6 +98,7 @@ APScheduler, see the :doc:`migration section <migration>`.
   (`#1288 <https://github.com/agronholm/apscheduler/pull/1288>`_; PR by @loaff123)
 - Sped up processing overdue ``IntervalTrigger`` schedules by skipping intervening run
   times when coalescing them into a single job
+  (`#1307 <https://github.com/agronholm/apscheduler/pull/1307>`_; PR by @ZhangBlossom)
 
 **4.0.0a6**
 
