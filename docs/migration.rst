@@ -2,6 +2,34 @@
 Migrating from previous versions of APScheduler
 ###############################################
 
+Checking stored interval jobs when upgrading to v3.11.4
+=======================================================
+
+Starting with v3.11.4, creating an ``IntervalTrigger`` with a negative interval raises
+``ValueError``. Restoring a job from a persistent job store bypasses this check. A
+negative interval makes each successive fire time earlier than the last, which can
+prevent the scheduler from processing other jobs.
+
+If your application may have created such jobs, back up the job store and start your
+scheduler in paused mode with the usual job stores configured. For example, with a
+``BackgroundScheduler``, check for affected jobs before allowing any jobs to run::
+
+    from datetime import timedelta
+
+    from apscheduler.triggers.interval import IntervalTrigger
+
+    scheduler.start(paused=True)
+    for job in scheduler.get_jobs():
+        trigger = job.trigger
+        if isinstance(trigger, IntervalTrigger) and trigger.interval < timedelta(0):
+            print(job.id, trigger.interval)
+
+For each affected job, use ``job.reschedule()`` with the intended positive interval and
+any other trigger options you need to retain. This recalculates the next run time, so
+call ``job.pause()`` afterwards if the job was individually paused. Once you have checked
+the updated schedules, call ``scheduler.resume()``.
+
+
 From v3.0 to v3.2
 =================
 
