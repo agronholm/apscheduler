@@ -96,6 +96,9 @@ APScheduler, see the :doc:`migration section <migration>`.
 - Fixed ``MemoryDataStore`` sorting schedules by local clock time when clocks move
   back, which could delay schedules that were already due
   (`#1288 <https://github.com/agronholm/apscheduler/pull/1288>`_; PR by @loaff123)
+- Sped up schedule and job lookups in ``MemoryDataStore`` when filtering by a
+  single ID or an empty collection of IDs
+  (`#XXXX <https://github.com/agronholm/apscheduler/pull/XXXX>`_; PR by @Majkey25)
 
 **4.0.0a6**
 

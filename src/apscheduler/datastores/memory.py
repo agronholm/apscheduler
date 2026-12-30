@@ -61,11 +61,17 @@ class MemoryDataStore(BaseDataStore):
         if ids is None:
             return self._schedules.copy()
 
-        return [
-            schedule
-            for schedule in self._schedules
-            if ids is None or schedule.id in ids
-        ]
+        # Set subclasses can override membership independently of their contents.
+        if type(ids) in (set, frozenset):
+            if not ids:
+                return []
+
+            # A failed insertion can leave an extra entry in the index.
+            if len(ids) == 1 and len(self._schedules_by_id) == len(self._schedules):
+                schedule = self._schedules_by_id.get(next(iter(ids)))
+                return [schedule] if schedule is not None else []
+
+        return [schedule for schedule in self._schedules if schedule.id in ids]
 
     async def add_task(self, task: Task) -> None:
         if task.id in self._tasks:
@@ -223,15 +229,18 @@ class MemoryDataStore(BaseDataStore):
         await self._event_broker.publish(event)
 
     async def get_jobs(self, ids: Iterable[UUID] | None = None) -> list[Job]:
-        if ids is not None:
-            ids = frozenset(ids)
-
         if ids is None:
             return list(self._jobs_by_id.values())
 
-        return [
-            job for job in self._jobs_by_id.values() if ids is None or job.id in ids
-        ]
+        ids = frozenset(ids)
+        if not ids:
+            return []
+
+        if len(ids) == 1:
+            job = self._jobs_by_id.get(next(iter(ids)))
+            return [job] if job is not None else []
+
+        return [job for job in self._jobs_by_id.values() if job.id in ids]
 
     async def acquire_jobs(
         self, scheduler_id: str, lease_duration: timedelta, limit: int | None = None
