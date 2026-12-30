@@ -220,6 +220,12 @@ class TestAsyncScheduler:
                 assert isinstance(event, TaskUpdated)
                 assert event.task_id == "mytask"
 
+    async def test_configure_task_accepts_none_in_metadata(self) -> None:
+        async with AsyncScheduler() as scheduler:
+            await scheduler.configure_task("mytask", metadata={"nested": [None]})
+            (task,) = await scheduler.get_tasks()
+            assert task.metadata == {"nested": [None]}
+
     @pytest.mark.parametrize(
         "metadata", [{1: "number", "1": "text"}, {"nested": [{1: "number"}]}]
     )
