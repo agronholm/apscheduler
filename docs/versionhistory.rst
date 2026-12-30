@@ -38,6 +38,7 @@ APScheduler, see the :doc:`migration section <migration>`.
   (`#1131 <https://github.com/agronholm/apscheduler/issues/1131>`_; PR by @afonsojanu)
 - Fixed ``CalendarIntervalTrigger`` returning duplicate fire times when a time zone
   change skips an entire date
+  (`#1304 <https://github.com/agronholm/apscheduler/pull/1304>`_; PR by @MohitDesabathina)
 - Fixed ``CalendarIntervalTrigger`` skipping valid dates or shifting subsequent run dates
   when a nonexistent local time normalizes past midnight during a forward DST shift
 - Fixed ``CronTrigger`` raising an unhelpful ``IndexError`` instead of a descriptive
