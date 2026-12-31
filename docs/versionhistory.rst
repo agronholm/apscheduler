@@ -96,6 +96,13 @@ APScheduler, see the :doc:`migration section <migration>`.
 - Fixed ``MemoryDataStore`` sorting schedules by local clock time when clocks move
   back, which could delay schedules that were already due
   (`#1288 <https://github.com/agronholm/apscheduler/pull/1288>`_; PR by @loaff123)
+- Fixed ``SQLAlchemyDataStore`` crashing with ``cannot commit transaction - SQL
+  statements in progress`` on ``StaticPool`` engines (such as
+  ``sqlite+aiosqlite:///:memory:``) and on synchronous ``sqlite3`` engines by
+  serializing transactions for ``StaticPool`` engines, closing the
+  ``UPDATE ... RETURNING`` probe result in ``start()``, materializing read results
+  before exiting transactions, and publishing task/schedule/job events after commit
+  (`#1032 <https://github.com/agronholm/apscheduler/issues/1032>`_; PR by @NirmalkumarNK2)
 
 **4.0.0a6**
 
