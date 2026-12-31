@@ -760,10 +760,6 @@ async def test_cleanup_expired_schedule_leases(
     assert [schedule.id for schedule in acquired] == [schedules[0].id]
 
 
-@pytest.mark.skipif(
-    platform.python_implementation() != "CPython",
-    reason="time-machine is not available",
-)
 @pytest.mark.parametrize("raw_datastore", [MemoryDataStore()])
 async def test_extend_missing_leases_does_not_scan_other_entries(
     datastore: DataStore, schedules: list[Schedule], mocker: MockerFixture
@@ -786,6 +782,10 @@ async def test_extend_missing_leases_does_not_scan_other_entries(
     job_owner.assert_not_called()
 
 
+@pytest.mark.skipif(
+    platform.python_implementation() != "CPython",
+    reason="time-machine is not available",
+)
 async def test_extend_acquired_schedule_leases(
     datastore: DataStore, time_machine: TimeMachineFixture, schedules: list[Schedule]
 ) -> None:
