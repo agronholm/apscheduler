@@ -37,7 +37,7 @@ from sqlalchemy import (
     or_,
     select,
 )
-from sqlalchemy.engine import URL, Dialect, Result
+from sqlalchemy.engine import URL, Dialect
 from sqlalchemy.exc import (
     CompileError,
     IntegrityError,
@@ -47,6 +47,7 @@ from sqlalchemy.exc import (
 )
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, create_async_engine
 from sqlalchemy.future import Connection, Engine
+from sqlalchemy.pool import StaticPool
 from sqlalchemy.schema import CreateSchema
 from sqlalchemy.sql import Executable
 from sqlalchemy.sql.ddl import DropTable
@@ -148,8 +149,7 @@ class SQLAlchemyDataStore(BaseExternalDataStore):
 
      * PostgreSQL (asyncpg and psycopg drivers)
      * MySQL (asyncmy driver)
-     * aiosqlite (not recommended right now, as issues like
-       `#1032 <https://github.com/agronholm/apscheduler/issues/1032>`_ exist)
+     * aiosqlite
 
     :param engine_or_url: a SQLAlchemy URL or engine (preferably asynchronous, but can
         be synchronous)
@@ -171,6 +171,7 @@ class SQLAlchemyDataStore(BaseExternalDataStore):
 
     _engine: Engine | AsyncEngine = attrs.field(init=False)
     _close_on_exit: bool = attrs.field(init=False, default=False)
+    _transaction_lock: anyio.Lock | None = attrs.field(init=False, default=None)
     _supports_update_returning: bool = attrs.field(init=False, default=False)
     _supports_tzaware_timestamps: bool = attrs.field(init=False, default=False)
     _supports_native_interval: bool = attrs.field(init=False, default=False)
@@ -234,6 +235,9 @@ class SQLAlchemyDataStore(BaseExternalDataStore):
         # A shielded cancel scope is injected to the exit stack to allow finalization
         # to occur even when the surrounding cancel scope is cancelled
         async with AsyncExitStack() as exit_stack:
+            if self._transaction_lock is not None:
+                await exit_stack.enter_async_context(self._transaction_lock)
+
             if isinstance(self._engine, AsyncEngine):
                 async_cm = self._engine.begin()
                 conn = await async_cm.__aenter__()
@@ -407,6 +411,15 @@ class SQLAlchemyDataStore(BaseExternalDataStore):
             else:
                 exit_stack.callback(self._engine.dispose)
 
+        pool = (
+            self._engine.sync_engine.pool
+            if isinstance(self._engine, AsyncEngine)
+            else self._engine.pool
+        )
+        # StaticPool hands the same DBAPI connection to every checkout, so concurrent
+        # transactions on it can interleave SQL statements and commits (issue #1032).
+        self._transaction_lock = anyio.Lock() if isinstance(pool, StaticPool) else None
+
         await super().start(exit_stack, event_broker, logger)
 
         # Verify that the schema is in place
@@ -448,15 +461,22 @@ class SQLAlchemyDataStore(BaseExternalDataStore):
                 )
                 async with self._begin_transaction() as conn:
                     try:
-                        await self._execute(conn, update)
+                        result = await self._execute(conn, update)
                     except (CompileError, ProgrammingError):
                         pass  # the support flag is False by default
                     else:
+                        if isinstance(conn, AsyncConnection):
+                            result.close()
+                        else:
+                            await to_thread.run_sync(result.close)
                         self._supports_update_returning = True
 
-    async def _deserialize_schedules(self, result: Result) -> list[Schedule]:
+    def _deserialize_schedules(
+        self, rows: Sequence[Any]
+    ) -> tuple[list[Schedule], list[ScheduleDeserializationFailed]]:
         schedules: list[Schedule] = []
-        for row in result:
+        events: list[ScheduleDeserializationFailed] = []
+        for row in rows:
             try:
                 schedules.append(
                     Schedule.unmarshal(
@@ -465,23 +485,24 @@ class SQLAlchemyDataStore(BaseExternalDataStore):
                     )
                 )
             except SerializationError as exc:
-                await self._event_broker.publish(
+                events.append(
                     ScheduleDeserializationFailed(schedule_id=row.id, exception=exc)
                 )
 
-        return schedules
+        return schedules, events
 
-    async def _deserialize_jobs(self, result: Result) -> list[Job]:
+    def _deserialize_jobs(
+        self, rows: Sequence[Any]
+    ) -> tuple[list[Job], list[JobDeserializationFailed]]:
         jobs: list[Job] = []
-        for row in result:
+        events: list[JobDeserializationFailed] = []
+        for row in rows:
             try:
                 jobs.append(Job.unmarshal(self.serializer, row._asdict()))
             except SerializationError as exc:
-                await self._event_broker.publish(
-                    JobDeserializationFailed(job_id=row.id, exception=exc)
-                )
+                events.append(JobDeserializationFailed(job_id=row.id, exception=exc))
 
-        return jobs
+        return jobs, events
 
     async def add_task(self, task: Task) -> None:
         insert = self._t_tasks.insert().values(
@@ -526,8 +547,8 @@ class SQLAlchemyDataStore(BaseExternalDataStore):
                     result = await self._execute(conn, delete)
                     if result.rowcount == 0:
                         raise TaskLookupError(task_id)
-                    else:
-                        await self._event_broker.publish(TaskRemoved(task_id=task_id))
+
+        await self._event_broker.publish(TaskRemoved(task_id=task_id))
 
     async def get_task(self, task_id: str) -> Task:
         query = self._t_tasks.select().where(self._t_tasks.c.id == task_id)
@@ -641,8 +662,17 @@ class SQLAlchemyDataStore(BaseExternalDataStore):
             with attempt:
                 async with self._begin_transaction() as conn:
                     result = await self._execute(conn, query)
+                    rows = (
+                        result.all()
+                        if isinstance(conn, AsyncConnection)
+                        else await to_thread.run_sync(result.all)
+                    )
 
-        return await self._deserialize_schedules(result)
+        schedules, events = self._deserialize_schedules(rows)
+        for event in events:
+            await self._event_broker.publish(event)
+
+        return schedules
 
     async def acquire_schedules(
         self, scheduler_id: str, lease_duration: timedelta, limit: int
@@ -697,7 +727,15 @@ class SQLAlchemyDataStore(BaseExternalDataStore):
                         )
                         result = await self._execute(conn, query)
 
-                    schedules = await self._deserialize_schedules(result)
+                    rows = (
+                        result.all()
+                        if isinstance(conn, AsyncConnection)
+                        else await to_thread.run_sync(result.all)
+                    )
+                    schedules, events = self._deserialize_schedules(rows)
+
+        for event in events:
+            await self._event_broker.publish(event)
 
         return schedules
 
@@ -833,15 +871,20 @@ class SQLAlchemyDataStore(BaseExternalDataStore):
             with attempt:
                 async with self._begin_transaction() as conn:
                     result = await self._execute(conn, statenent)
+                    row = (
+                        result.first()
+                        if isinstance(conn, AsyncConnection)
+                        else await to_thread.run_sync(result.first)
+                    )
+
+        if not row:
+            return None
 
         if not self._supports_tzaware_timestamps:
-            if row := result.first():
-                tz = timezone(timedelta(minutes=row[1]))
-                return datetime.fromtimestamp(row[0] / 1000_000, tz=tz)
-            else:
-                return None
+            tz = timezone(timedelta(minutes=row[1]))
+            return datetime.fromtimestamp(row[0] / 1000_000, tz=tz)
 
-        return result.scalar()
+        return row[0]
 
     async def add_job(self, job: Job) -> None:
         marshalled = job.marshal(self.serializer)
@@ -868,8 +911,17 @@ class SQLAlchemyDataStore(BaseExternalDataStore):
             with attempt:
                 async with self._begin_transaction() as conn:
                     result = await self._execute(conn, query)
+                    rows = (
+                        result.all()
+                        if isinstance(conn, AsyncConnection)
+                        else await to_thread.run_sync(result.all)
+                    )
 
-        return await self._deserialize_jobs(result)
+        jobs, events = self._deserialize_jobs(rows)
+        for event in events:
+            await self._event_broker.publish(event)
+
+        return jobs
 
     async def acquire_jobs(
         self, scheduler_id: str, lease_duration: timedelta, limit: int | None = None

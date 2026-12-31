@@ -28,9 +28,11 @@ from apscheduler import (
     ScheduleAdded,
     ScheduleRemoved,
     ScheduleUpdated,
+    SerializationError,
     Task,
     TaskAdded,
     TaskLookupError,
+    TaskRemoved,
     TaskUpdated,
 )
 from apscheduler._structures import ScheduleResult
@@ -1018,3 +1020,313 @@ async def test_acquire_schedules_across_dst_fold(
             scheduler_id, timedelta(seconds=30), 1
         )
         assert [schedule.id for schedule in acquired] == [expected_id]
+
+
+@pytest.mark.parametrize("is_async", [True, False], ids=["async", "sync"])
+async def test_sqlalchemy_static_pool_serializes_transactions(
+    is_async: bool, local_broker: EventBroker, logger: Logger
+) -> None:
+    from sqlalchemy import create_engine
+    from sqlalchemy.ext.asyncio import create_async_engine
+    from sqlalchemy.pool import StaticPool
+
+    if is_async:
+        engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    else:
+        engine = create_engine(
+            "sqlite:///:memory:",
+            poolclass=StaticPool,
+            connect_args={"check_same_thread": False},
+        )
+    store = SQLAlchemyDataStore(engine)
+    active = 0
+    max_active = 0
+
+    async def hold_transaction() -> None:
+        nonlocal active, max_active
+        async with store._begin_transaction():
+            active += 1
+            max_active = max(max_active, active)
+            await anyio.sleep(0.02)
+            active -= 1
+
+    async with AsyncExitStack() as exit_stack:
+        if is_async:
+            exit_stack.push_async_callback(engine.dispose)
+        else:
+            exit_stack.callback(engine.dispose)
+        await local_broker.start(exit_stack, logger)
+        await store.start(exit_stack, local_broker, logger)
+        async with anyio.create_task_group() as task_group:
+            for _ in range(3):
+                task_group.start_soon(hold_transaction)
+
+    assert max_active == 1
+
+
+async def test_sqlalchemy_static_pool_concurrent_operations(
+    local_broker: EventBroker, logger: Logger
+) -> None:
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    store = SQLAlchemyDataStore(engine)
+    due = datetime.now(UTC) - timedelta(seconds=1)
+    future = datetime.now(UTC) + timedelta(hours=1)
+    acquired_ids: list[str] = []
+    expected_ids: set[str] = set()
+
+    async def worker(worker_id: int) -> None:
+        for i in range(10):
+            schedule_id = f"s-{worker_id}-{i}"
+            expected_ids.add(schedule_id)
+            await store.add_schedule(
+                Schedule(
+                    id=schedule_id,
+                    task_id="task",
+                    trigger=DateTrigger(due),
+                    job_executor="default",
+                    next_fire_time=due,
+                ),
+                ConflictPolicy.exception,
+            )
+            acquired = await store.acquire_schedules(
+                f"sched-{worker_id}", timedelta(seconds=30), 5
+            )
+            acquired_ids.extend(s.id for s in acquired)
+            if acquired:
+                await store.extend_acquired_schedule_leases(
+                    f"sched-{worker_id}",
+                    {s.id for s in acquired},
+                    timedelta(seconds=30),
+                )
+                await store.release_schedules(
+                    f"sched-{worker_id}",
+                    [
+                        ScheduleResult(
+                            schedule_id=s.id,
+                            task_id=s.task_id,
+                            trigger=s.trigger,
+                            last_fire_time=due,
+                            next_fire_time=future,
+                        )
+                        for s in acquired
+                    ],
+                )
+            await store.get_schedules()
+            await store.get_next_schedule_run_time()
+            await store.cleanup()
+
+    async with AsyncExitStack() as exit_stack:
+        exit_stack.push_async_callback(engine.dispose)
+        await local_broker.start(exit_stack, logger)
+        await store.start(exit_stack, local_broker, logger)
+        async with anyio.create_task_group() as task_group:
+            for worker_id in range(4):
+                task_group.start_soon(worker, worker_id)
+
+        remaining = await store.get_schedules()
+        assert {s.id for s in remaining} == expected_ids
+        assert len(acquired_ids) == len(set(acquired_ids))
+
+
+async def test_sqlalchemy_static_pool_releases_lock_on_error_and_cancelled_waiter(
+    local_broker: EventBroker, logger: Logger
+) -> None:
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    store = SQLAlchemyDataStore(engine)
+    holder_entered = anyio.Event()
+    release_holder = anyio.Event()
+    waiter_started = anyio.Event()
+    waiter_entered_body = False
+    waiter_scope: CancelScope | None = None
+    due = datetime.now(UTC) + timedelta(hours=1)
+
+    async def failing_holder() -> None:
+        with pytest.raises(RuntimeError, match="boom"):
+            async with store._begin_transaction() as conn:
+                values = store._convert_outgoing_fire_times(
+                    Schedule(
+                        id="rolled-back",
+                        task_id="task",
+                        trigger=DateTrigger(due),
+                        job_executor="default",
+                        next_fire_time=due,
+                    ).marshal(store.serializer)
+                )
+                await store._execute(conn, store._t_schedules.insert().values(**values))
+                holder_entered.set()
+                await release_holder.wait()
+                raise RuntimeError("boom")
+
+    async def cancelled_waiter() -> None:
+        nonlocal waiter_entered_body, waiter_scope
+        await holder_entered.wait()
+        with CancelScope() as scope:
+            waiter_scope = scope
+            waiter_started.set()
+            async with store._begin_transaction():
+                waiter_entered_body = True
+
+    async with AsyncExitStack() as exit_stack:
+        exit_stack.push_async_callback(engine.dispose)
+        await local_broker.start(exit_stack, logger)
+        await store.start(exit_stack, local_broker, logger)
+        async with anyio.create_task_group() as task_group:
+            task_group.start_soon(failing_holder)
+            task_group.start_soon(cancelled_waiter)
+            await waiter_started.wait()
+            await anyio.wait_all_tasks_blocked()
+            assert waiter_scope is not None
+            waiter_scope.cancel()
+            await anyio.wait_all_tasks_blocked()
+            release_holder.set()
+
+        assert not waiter_entered_body
+        assert await store.get_schedules() == []
+        assert await store.get_next_schedule_run_time() is None
+
+
+async def test_sqlalchemy_static_pool_publish_does_not_hold_lock(
+    local_broker: EventBroker, logger: Logger
+) -> None:
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    store = SQLAlchemyDataStore(engine)
+    reentered_ok = False
+    original_publish = local_broker.publish
+
+    async def reentrant_publish(event: Event) -> None:
+        nonlocal reentered_ok
+        if isinstance(event, TaskRemoved):
+            assert await store.get_tasks() == []
+            reentered_ok = True
+        await original_publish(event)
+
+    async with AsyncExitStack() as exit_stack:
+        exit_stack.push_async_callback(engine.dispose)
+        await local_broker.start(exit_stack, logger)
+        await store.start(exit_stack, local_broker, logger)
+        await store.add_task(
+            Task(
+                id="t1",
+                func="tests.test_datastores:dummy_async_job",
+                job_executor="default",
+            )
+        )
+        local_broker.publish = reentrant_publish  # type: ignore[method-assign]
+        try:
+            await store.remove_task("t1")
+        finally:
+            local_broker.publish = original_publish  # type: ignore[method-assign]
+
+    assert reentered_ok
+
+
+async def test_sqlalchemy_sync_static_pool_get_schedules_survives_concurrent_remove(
+    logger: Logger,
+) -> None:
+    from sqlalchemy import create_engine
+    from sqlalchemy.pool import StaticPool
+
+    from apscheduler.eventbrokers.local import LocalEventBroker
+    from apscheduler.serializers.pickle import PickleSerializer
+
+    class FailOnceSerializer(PickleSerializer):
+        def __init__(self) -> None:
+            super().__init__()
+            self.failed = False
+
+        def deserialize(self, serialized: bytes):
+            if not self.failed:
+                self.failed = True
+                raise SerializationError("simulated deserialization failure")
+            return super().deserialize(serialized)
+
+    engine = create_engine(
+        "sqlite:///:memory:",
+        poolclass=StaticPool,
+        connect_args={"check_same_thread": False},
+    )
+    broker = LocalEventBroker()
+    store = SQLAlchemyDataStore(engine, serializer=FailOnceSerializer())
+    due = datetime.now(UTC) + timedelta(hours=1)
+    original_publish = broker.publish
+    removed = False
+
+    async def removing_publish(event: Event) -> None:
+        nonlocal removed
+        if not removed:
+            removed = True
+            await store.remove_schedules(["s-0"])
+        await original_publish(event)
+
+    async with AsyncExitStack() as exit_stack:
+        exit_stack.callback(engine.dispose)
+        await broker.start(exit_stack, logger)
+        await store.start(exit_stack, broker, logger)
+        for i in range(10):
+            await store.add_schedule(
+                Schedule(
+                    id=f"s-{i}",
+                    task_id="task",
+                    trigger=DateTrigger(due),
+                    job_executor="default",
+                    next_fire_time=due,
+                ),
+                ConflictPolicy.exception,
+            )
+        broker.publish = removing_publish  # type: ignore[method-assign]
+        try:
+            schedules = await store.get_schedules()
+        finally:
+            broker.publish = original_publish  # type: ignore[method-assign]
+
+        assert removed
+        # s-0 failed deserialization (first row ordered by id) and was removed;
+        # all remaining 9 schedules must still be returned.
+        assert {s.id for s in schedules} == {f"s-{i}" for i in range(1, 10)}
+
+
+async def test_sqlalchemy_transaction_lock_matches_static_pool(
+    tmp_path: Path, logger: Logger
+) -> None:
+    from sqlalchemy import create_engine
+    from sqlalchemy.ext.asyncio import create_async_engine
+    from sqlalchemy.pool import StaticPool
+
+    from apscheduler.eventbrokers.local import LocalEventBroker
+
+    cases = [
+        (lambda: create_async_engine("sqlite+aiosqlite:///:memory:"), True, True),
+        (
+            lambda: create_async_engine(f"sqlite+aiosqlite:///{tmp_path}/async.db"),
+            True,
+            False,
+        ),
+        (
+            lambda: create_engine(
+                "sqlite:///:memory:",
+                poolclass=StaticPool,
+                connect_args={"check_same_thread": False},
+            ),
+            False,
+            True,
+        ),
+        (lambda: create_engine(f"sqlite:///{tmp_path}/sync.db"), False, False),
+    ]
+    for make_engine, is_async, expect_lock in cases:
+        engine = make_engine()
+        store = SQLAlchemyDataStore(engine)
+        broker = LocalEventBroker()
+        async with AsyncExitStack() as exit_stack:
+            if is_async:
+                exit_stack.push_async_callback(engine.dispose)
+            else:
+                exit_stack.callback(engine.dispose)
+            await broker.start(exit_stack, logger)
+            await store.start(exit_stack, broker, logger)
+            assert (store._transaction_lock is not None) is expect_lock
