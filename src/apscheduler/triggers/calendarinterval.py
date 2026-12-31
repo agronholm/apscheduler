@@ -55,9 +55,10 @@ class CalendarIntervalTrigger(Trigger):
     :param hour: hour to run the task at
     :param minute: minute to run the task at
     :param second: second to run the task at
-    :param start_date: first date to trigger on (defaults to current date if omitted)
-    :param end_date: latest possible date to trigger on
     :param timezone: time zone to use for calculating the next fire time
+    :param start_date: first date to trigger on (defaults to the current date in the
+        trigger's time zone)
+    :param end_date: latest possible date to trigger on
     """
 
     years: int = 0
@@ -67,14 +68,18 @@ class CalendarIntervalTrigger(Trigger):
     hour: int = 0
     minute: int = 0
     second: int = 0
+    timezone: tzinfo = attrs.field(
+        converter=as_timezone, validator=instance_of(tzinfo), default="local"
+    )
     start_date: date = attrs.field(
-        converter=as_date, validator=instance_of(date), factory=date.today
+        converter=as_date,
+        validator=instance_of(date),
+        default=attrs.Factory(
+            lambda self: datetime.now(self.timezone).date(), takes_self=True
+        ),
     )
     end_date: date | None = attrs.field(
         converter=as_date, validator=optional(instance_of(date)), default=None
-    )
-    timezone: tzinfo = attrs.field(
-        converter=as_timezone, validator=instance_of(tzinfo), default="local"
     )
     _time: time = attrs.field(init=False, eq=False)
     _last_fire_date: date | None = attrs.field(
