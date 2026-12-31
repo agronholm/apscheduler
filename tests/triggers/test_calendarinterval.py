@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date, datetime, time
+from datetime import UTC, date, datetime, time
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -24,6 +24,24 @@ def test_bad_start_end_dates(timezone):
         timezone=timezone,
     )
     exc.match("end_date cannot be earlier than start_date")
+
+
+@pytest.mark.parametrize(
+    "timezone_name, expected_date",
+    [
+        ("America/Los_Angeles", date(2025, 12, 31)),
+        ("Asia/Tokyo", date(2026, 1, 1)),
+    ],
+)
+def test_default_start_date(timezone_name: str, expected_date: date) -> None:
+    time_machine = pytest.importorskip("time_machine")
+    with time_machine.travel(datetime(2026, 1, 1, 0, 30, tzinfo=UTC), tick=False):
+        trigger = CalendarIntervalTrigger(weeks=1, hour=18, timezone=timezone_name)
+
+    assert trigger.start_date == expected_date
+    assert trigger.next() == datetime.combine(
+        expected_date, time(18), ZoneInfo(timezone_name)
+    )
 
 
 def test_end_date(timezone, serializer):
