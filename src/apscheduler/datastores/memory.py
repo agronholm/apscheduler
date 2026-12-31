@@ -342,16 +342,18 @@ class MemoryDataStore(BaseDataStore):
         self, scheduler_id: str, schedule_ids: set[str], duration: timedelta
     ) -> None:
         acquired_until = datetime.now(UTC) + duration
-        for schedule in self._schedules:
-            if schedule.acquired_by == scheduler_id and schedule.id in schedule_ids:
+        for schedule_id in schedule_ids:
+            schedule = self._schedules_by_id.get(schedule_id)
+            if schedule is not None and schedule.acquired_by == scheduler_id:
                 schedule.acquired_until = acquired_until
 
     async def extend_acquired_job_leases(
         self, scheduler_id: str, job_ids: set[UUID], duration: timedelta
     ) -> None:
         acquired_until = datetime.now(UTC) + duration
-        for job in self._jobs_by_id.values():
-            if job.acquired_by == scheduler_id and job.id in job_ids:
+        for job_id in job_ids:
+            job = self._jobs_by_id.get(job_id)
+            if job is not None and job.acquired_by == scheduler_id:
                 job.acquired_until = acquired_until
 
     async def reap_abandoned_jobs(self, scheduler_id: str) -> None:
