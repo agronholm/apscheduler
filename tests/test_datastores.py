@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from unittest.mock import Mock
 from urllib.parse import unquote
+from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 import anyio
@@ -763,6 +764,28 @@ async def test_cleanup_expired_schedule_leases(
     platform.python_implementation() != "CPython",
     reason="time-machine is not available",
 )
+@pytest.mark.parametrize("raw_datastore", [MemoryDataStore()])
+async def test_extend_missing_leases_does_not_scan_other_entries(
+    datastore: DataStore, schedules: list[Schedule], mocker: MockerFixture
+) -> None:
+    await datastore.add_schedule(schedules[0], ConflictPolicy.exception)
+    await datastore.add_job(Job(task_id="task1", executor="async"))
+
+    # A job or schedule can disappear before the next lease renewal. Looking
+    # up a stale ID should not require checking the owner of any other entry.
+    schedule_owner = mocker.patch.object(
+        Schedule, "acquired_by", new_callable=mocker.PropertyMock
+    )
+    job_owner = mocker.patch.object(
+        Job, "acquired_by", new_callable=mocker.PropertyMock
+    )
+    duration = timedelta(seconds=30)
+    await datastore.extend_acquired_schedule_leases("worker", {"removed"}, duration)
+    await datastore.extend_acquired_job_leases("worker", {uuid4()}, duration)
+    schedule_owner.assert_not_called()
+    job_owner.assert_not_called()
+
+
 async def test_extend_acquired_schedule_leases(
     datastore: DataStore, time_machine: TimeMachineFixture, schedules: list[Schedule]
 ) -> None:
