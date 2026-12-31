@@ -98,6 +98,7 @@ APScheduler, see the :doc:`migration section <migration>`.
   (`#1288 <https://github.com/agronholm/apscheduler/pull/1288>`_; PR by @loaff123)
 - Fixed ``CalendarIntervalTrigger`` defaulting to the host's current date instead of
   the current date in the trigger's time zone, which could shift the schedule by a day
+  (`#1311 <https://github.com/agronholm/apscheduler/pull/1311>`_; PR by @saswopnil)
 
 **4.0.0a6**
 
