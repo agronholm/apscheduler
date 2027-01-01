@@ -12,7 +12,7 @@ from attrs.validators import and_, gt, instance_of, matches_re, min_len, optiona
 from ._converters import as_aware_datetime, as_enum, as_timedelta
 from ._enums import CoalescePolicy, JobOutcome
 from ._utils import UnsetValue, absolute_datetime_diff, unset
-from ._validators import if_not_unset, valid_metadata
+from ._validators import if_not_unset, non_negative_timedelta, valid_metadata
 from .abc import Serializer, Trigger
 
 MetadataType: TypeAlias = dict[
@@ -58,7 +58,7 @@ class Task:
     misfire_grace_time: timedelta | None = attrs.field(
         default=None,
         converter=as_timedelta,
-        validator=optional(instance_of(timedelta)),
+        validator=optional([instance_of(timedelta), non_negative_timedelta]),
         on_setattr=frozen,
     )
     metadata: MetadataType = attrs.field(validator=valid_metadata, factory=dict)
@@ -110,7 +110,7 @@ class TaskDefaults:
     )
     misfire_grace_time: timedelta | None = attrs.field(
         converter=as_timedelta,
-        validator=optional(instance_of(timedelta)),
+        validator=optional([instance_of(timedelta), non_negative_timedelta]),
         default=None,
     )
     metadata: MetadataType = attrs.field(validator=valid_metadata, factory=dict)
@@ -166,20 +166,20 @@ class Schedule:
     misfire_grace_time: timedelta | None = attrs.field(
         default=None,
         converter=as_timedelta,
-        validator=optional(instance_of(timedelta)),
+        validator=optional([instance_of(timedelta), non_negative_timedelta]),
         on_setattr=frozen,
     )
     max_jitter: timedelta | None = attrs.field(
         converter=as_timedelta,
         default=None,
-        validator=optional(instance_of(timedelta)),
+        validator=optional([instance_of(timedelta), non_negative_timedelta]),
         on_setattr=frozen,
     )
     job_executor: str = attrs.field(validator=instance_of(str), on_setattr=frozen)
     job_result_expiration_time: timedelta = attrs.field(
         default=0,
         converter=as_timedelta,
-        validator=optional(instance_of(timedelta)),
+        validator=optional([instance_of(timedelta), non_negative_timedelta]),
         on_setattr=frozen,
     )
     metadata: MetadataType = attrs.field(validator=valid_metadata, factory=dict)
@@ -302,13 +302,21 @@ class Job:
     )
     executor: str = attrs.field(on_setattr=frozen)
     jitter: timedelta = attrs.field(
-        converter=as_timedelta, factory=timedelta, repr=False, on_setattr=frozen
+        converter=as_timedelta,
+        validator=[instance_of(timedelta), non_negative_timedelta],
+        factory=timedelta,
+        repr=False,
+        on_setattr=frozen,
     )
     start_deadline: datetime | None = attrs.field(
         converter=as_aware_datetime, default=None, repr=False, on_setattr=frozen
     )
     result_expiration_time: timedelta = attrs.field(
-        converter=as_timedelta, default=timedelta(), repr=False, on_setattr=frozen
+        converter=as_timedelta,
+        validator=[instance_of(timedelta), non_negative_timedelta],
+        default=timedelta(),
+        repr=False,
+        on_setattr=frozen,
     )
     metadata: MetadataType = attrs.field(validator=valid_metadata, factory=dict)
     created_at: datetime = attrs.field(

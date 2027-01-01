@@ -8,6 +8,11 @@ APScheduler, see the :doc:`migration section <migration>`.
 
 **UNRELEASED**
 
+- Fixed negative or non-positive duration settings (``max_jitter``,
+  ``misfire_grace_time``, ``lease_duration``, ``cleanup_interval`` etc.) being
+  silently accepted instead of raising ``ValueError``
+  (`#1313 <https://github.com/agronholm/apscheduler/pull/1313>`_; PR by
+  @waw666waw666)
 - **BREAKING** Switched the MongoDB data store to use the asynchronous API in
   ``pymongo`` and bumped the minimum ``pymongo`` version to v4.13.0
 - **BREAKING** The SQLAlchemy data store now rejects SQLite engines; pass a URL instead,

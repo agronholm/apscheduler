@@ -57,6 +57,7 @@ from apscheduler import (
     current_job,
     task,
 )
+from apscheduler._structures import Schedule
 from apscheduler.abc import DataStore
 from apscheduler.datastores.base import BaseExternalDataStore
 from apscheduler.datastores.memory import MemoryDataStore
@@ -134,6 +135,84 @@ class TestAsyncScheduler:
             "AsyncScheduler(identity='my identity', role=<SchedulerRole.both: 3>, "
             "data_store=MemoryDataStore(), event_broker=LocalEventBroker())"
         )
+
+    @pytest.mark.parametrize(
+        "kwargs",
+        [
+            pytest.param({"lease_duration": 0}, id="zero-lease-duration"),
+            pytest.param({"lease_duration": -1}, id="negative-lease-duration"),
+            pytest.param({"cleanup_interval": 0}, id="zero-cleanup-interval"),
+            pytest.param({"cleanup_interval": -1}, id="negative-cleanup-interval"),
+        ],
+    )
+    def test_non_positive_scheduler_durations(self, kwargs: dict[str, Any]) -> None:
+        with pytest.raises(ValueError, match="must be positive"):
+            AsyncScheduler(**kwargs)
+
+        with pytest.raises(ValueError, match="must be positive"):
+            Scheduler(**kwargs)
+
+    @pytest.mark.parametrize(
+        "factory",
+        [
+            pytest.param(
+                lambda: Task(
+                    id="task",
+                    func=None,
+                    job_executor="async",
+                    misfire_grace_time=-1,
+                ),
+                id="task-misfire-grace-time",
+            ),
+            pytest.param(
+                lambda: TaskDefaults(misfire_grace_time=-1),
+                id="task-defaults-misfire-grace-time",
+            ),
+            pytest.param(
+                lambda: Schedule(
+                    id="schedule",
+                    task_id="task",
+                    trigger=IntervalTrigger(minutes=1),
+                    job_executor="async",
+                    misfire_grace_time=-1,
+                ),
+                id="schedule-misfire-grace-time",
+            ),
+            pytest.param(
+                lambda: Schedule(
+                    id="schedule",
+                    task_id="task",
+                    trigger=IntervalTrigger(minutes=1),
+                    job_executor="async",
+                    max_jitter=-1,
+                ),
+                id="schedule-max-jitter",
+            ),
+            pytest.param(
+                lambda: Schedule(
+                    id="schedule",
+                    task_id="task",
+                    trigger=IntervalTrigger(minutes=1),
+                    job_executor="async",
+                    job_result_expiration_time=-1,
+                ),
+                id="schedule-job-result-expiration-time",
+            ),
+            pytest.param(
+                lambda: Job(task_id="task", executor="async", jitter=-1),
+                id="job-jitter",
+            ),
+            pytest.param(
+                lambda: Job(
+                    task_id="task", executor="async", result_expiration_time=-1
+                ),
+                id="job-result-expiration-time",
+            ),
+        ],
+    )
+    def test_negative_durations(self, factory: Callable[[], Any]) -> None:
+        with pytest.raises(ValueError, match="must be non-negative"):
+            factory()
 
     async def test_use_before_initialized(self) -> None:
         scheduler = AsyncScheduler()

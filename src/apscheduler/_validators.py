@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import timedelta
 from typing import Any
 
 from attrs import Attribute
@@ -15,6 +16,16 @@ def positive_number(instance: Any, attribute: Attribute, value: Any) -> None:
 
 def non_negative_number(instance: Any, attribute: Attribute, value: Any) -> None:
     if value < 0:
+        raise ValueError(f"{attribute.name} must be non-negative, got: {value}")
+
+
+def positive_timedelta(instance: Any, attribute: Attribute, value: Any) -> None:
+    if value <= timedelta(0):
+        raise ValueError(f"{attribute.name} must be positive, got: {value}")
+
+
+def non_negative_timedelta(instance: Any, attribute: Attribute, value: Any) -> None:
+    if value < timedelta(0):
         raise ValueError(f"{attribute.name} must be non-negative, got: {value}")
 
 
