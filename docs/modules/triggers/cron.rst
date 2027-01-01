@@ -56,6 +56,9 @@ Expression     Field Description
 .. note:: The ``month`` and ``day_of_week`` fields accept abbreviated English month and weekday names
     (``jan`` – ``dec`` and ``mon`` – ``sun``) respectively.
 
+For example, ``day_of_week='mon-fri/2'`` selects Monday, Wednesday and Friday,
+while ``month='jan-mar/2'`` selects January and March.
+
 
 Daylight saving time behavior
 -----------------------------

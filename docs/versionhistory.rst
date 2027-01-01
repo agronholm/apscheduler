@@ -6,6 +6,8 @@ APScheduler, see the :doc:`migration section <migration>`.
 
 **3.11.4**
 
+- Fixed ``CronTrigger`` silently ignoring steps on named weekday and month ranges
+  (`#1193 <https://github.com/agronholm/apscheduler/issues/1193>`_; PR by @max-chad)
 - Included job IDs in scheduler and executor log messages so adding, running,
   and removing jobs with the same name can be tracked
   (`#487 <https://github.com/agronholm/apscheduler/issues/487>`_; PR by @puzi12138)
