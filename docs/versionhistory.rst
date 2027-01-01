@@ -8,7 +8,10 @@ APScheduler, see the :doc:`migration section <migration>`.
 
 **UNRELEASED**
 
-- Fixed ``configure_task()`` ignoring a changed ``func`` reference when updating a task from a ``Task`` object
+- Fixed ``configure_task()`` ignoring a changed callable reference from a ``Task`` object,
+  and kept the local callable cache consistent with successful task reference updates,
+  including updates made by another scheduler
+  (`#1213 <https://github.com/agronholm/apscheduler/pull/1213>`_; PR by @feiiiiii5)
 
 - **BREAKING** Switched the MongoDB data store to use the asynchronous API in
   ``pymongo`` and bumped the minimum ``pymongo`` version to v4.13.0
