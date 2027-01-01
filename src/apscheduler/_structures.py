@@ -11,7 +11,7 @@ from attrs.validators import and_, gt, instance_of, matches_re, min_len, optiona
 
 from ._converters import as_aware_datetime, as_enum, as_timedelta
 from ._enums import CoalescePolicy, JobOutcome
-from ._utils import UnsetValue, unset
+from ._utils import UnsetValue, absolute_datetime_diff, unset
 from ._validators import if_not_unset, valid_metadata
 from .abc import Serializer, Trigger
 
@@ -225,15 +225,18 @@ class Schedule:
 
     def __lt__(self, other: object) -> bool:
         if isinstance(other, Schedule):
-            # Sort by next_fire_time first, exhausted schedules last
-            if self.next_fire_time is not None and other.next_fire_time is not None:
-                return self.next_fire_time < other.next_fire_time
-            elif self.next_fire_time is None:
-                return False
-            elif other.next_fire_time is None:
-                return True
+            # Sort by next_fire_time first, exhausted schedules last,
+            # breaking ties by schedule ID
+            if self.next_fire_time is None or other.next_fire_time is None:
+                if self.next_fire_time is not None:
+                    return True
+                elif other.next_fire_time is not None:
+                    return False
+            elif diff := absolute_datetime_diff(
+                self.next_fire_time, other.next_fire_time
+            ):
+                return diff < 0
 
-            # In all other cases, sort by schedule ID
             return self.id < other.id
 
         return NotImplemented

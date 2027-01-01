@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from unittest.mock import Mock
 from urllib.parse import unquote
+from zoneinfo import ZoneInfo
 
 import anyio
 import pytest
@@ -956,3 +957,64 @@ class TestRepr:
         async with AsyncMongoClient() as client:
             data_store = MongoDBDataStore(client)
             assert repr(data_store) == "MongoDBDataStore(host=[('localhost', 27017)])"
+
+
+async def test_acquire_schedules_same_fire_time_ties_break_by_id(
+    datastore: DataStore,
+) -> None:
+    trigger = DateTrigger(datetime(2020, 9, 13, tzinfo=UTC))
+    for schedule_id, next_fire_time in [
+        ("b", trigger.run_time),
+        ("a", trigger.run_time),
+        ("d", None),
+        ("c", None),
+    ]:
+        await datastore.add_schedule(
+            Schedule(
+                id=schedule_id,
+                task_id="task",
+                trigger=trigger,
+                job_executor="default",
+                next_fire_time=next_fire_time,
+            ),
+            ConflictPolicy.exception,
+        )
+
+    # Schedules due at the same time are acquired in schedule ID order,
+    # regardless of insertion order, in every data store
+    first = await datastore.acquire_schedules("dummy-id1", timedelta(seconds=30), 1)
+    assert [schedule.id for schedule in first] == ["a"]
+
+    second = await datastore.acquire_schedules("dummy-id2", timedelta(seconds=30), 1)
+    assert [schedule.id for schedule in second] == ["b"]
+
+    # Exhausted schedules are never acquired
+    assert not await datastore.acquire_schedules("dummy-id3", timedelta(seconds=30), 1)
+
+
+async def test_acquire_schedules_across_dst_fold(
+    datastore: DataStore, timezone: ZoneInfo
+) -> None:
+    # In Berlin the clock goes back from 03:00 to 02:00.
+    first = datetime(2024, 10, 27, 2, 30, tzinfo=timezone)
+    for schedule_id, fire_time in [
+        ("a", first.replace(fold=1)),
+        ("b", first),
+        ("c", first.replace(minute=45)),
+    ]:
+        await datastore.add_schedule(
+            Schedule(
+                id=schedule_id,
+                task_id="task",
+                trigger=DateTrigger(fire_time),
+                job_executor="default",
+                next_fire_time=fire_time,
+            ),
+            ConflictPolicy.exception,
+        )
+
+    for scheduler_id, expected_id in [("s1", "b"), ("s2", "c"), ("s3", "a")]:
+        acquired = await datastore.acquire_schedules(
+            scheduler_id, timedelta(seconds=30), 1
+        )
+        assert [schedule.id for schedule in acquired] == [expected_id]

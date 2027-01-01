@@ -3,7 +3,7 @@ Example demonstrating use of the asynchronous scheduler with persistence via MyS
 MariaDB in a simple asyncio app.
 
 Requires the "mysql" service to be running.
-To install prerequisites: pip install sqlalchemy asyncmy
+To install prerequisites: pip install sqlalchemy "asyncmy >= 0.3.0"
 To run: python async_mysql.py
 
 It should print a line on the console on a one-second interval.
@@ -27,7 +27,9 @@ def tick():
 
 async def main():
     engine = create_async_engine(
-        "mysql+asyncmy://root:secret@localhost/testdb?charset=utf8mb4"
+        "mysql+asyncmy://root:secret@localhost/testdb?charset=utf8mb4",
+        # Fine for a local test server; use TLS (ssl=...) in production
+        connect_args={"allow_public_key_retrieval": True},
     )
     data_store = SQLAlchemyDataStore(engine)
     async with AsyncScheduler(data_store) as scheduler:

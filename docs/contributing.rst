@@ -53,7 +53,7 @@ Building the documentation
 --------------------------
 
 To build the documentation, run ``tox -e docs``. This will place the documentation in
-``build/sphinx/html`` where you can open ``index.html`` to view the formatted
+``build/sphinx`` where you can open ``index.html`` to view the formatted
 documentation.
 
 APScheduler uses ReadTheDocs_ to automatically build the documentation so the above

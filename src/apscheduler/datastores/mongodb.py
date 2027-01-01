@@ -362,7 +362,7 @@ class MongoDBDataStore(BaseExternalDataStore):
                                 },
                             ],
                         },
-                        sort=[("next_fire_time", ASCENDING)],
+                        sort=[("next_fire_time", ASCENDING), ("_id", ASCENDING)],
                         limit=limit - len(schedules),
                         session=session,
                     ).to_list()

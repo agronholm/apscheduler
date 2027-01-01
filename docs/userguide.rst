@@ -10,7 +10,11 @@ Installation
 The preferred installation method is by using
 `pip <http://pypi.python.org/pypi/pip/>`_::
 
-    $ pip install apscheduler
+    $ python -m pip install --pre apscheduler
+
+This guide covers APScheduler 4. The plain ``pip install apscheduler`` command
+installs the current stable 3.x release; see the `3.x documentation
+<https://apscheduler.readthedocs.io/en/3.x/>`_ for that version.
 
 If you don't have pip installed, you need to
 `install that first <https://pip.pypa.io/en/stable/installation/>`_.
@@ -32,7 +36,7 @@ that you will have compatible versions of the dependent libraries going forward.
 You can install any number of these extras with APScheduler by providing them as a comma
 separated list inside the brackets, like this::
 
-    pip install apscheduler[psycopg,sqlalchemy]
+    python -m pip install --pre 'apscheduler[psycopg,sqlalchemy]'
 
 Code examples
 =============
@@ -311,7 +315,9 @@ of any "parent" object according to the following rules:
   priority order:
 
   #. Parameters passed directly to :meth:`~AsyncScheduler.configure_task`
-  #. Parameters bound to the target function via :func:`@task <task>`
+  #. The settings of the existing task, if the task has already been configured
+  #. Parameters bound to the target function via :func:`@task <task>` (only used when
+     creating a new task)
   #. The scheduler's task defaults
 * Schedules inherit settings from the their respective tasks
 * Jobs created from schedules inherit the settings from their parent schedules
@@ -398,8 +404,10 @@ triggers can::
     from apscheduler.triggers.cron import CronTrigger
 
     trigger = OrTrigger(
-        CronTrigger(day_of_week="mon-fri", hour=10),
-        CronTrigger(day_of_week="sat-sun", hour=11),
+        [
+            CronTrigger(day_of_week="mon-fri", hour=10),
+            CronTrigger(day_of_week="sat-sun", hour=11),
+        ]
     )
 
 On the first run, :class:`~triggers.combining.OrTrigger` generates the next
@@ -416,8 +424,10 @@ Another example would be a case where you want the task to be run every 2 months
     from apscheduler.triggers.cron import CronTrigger
 
     trigger = AndTrigger(
-        CalendarIntervalTrigger(months=2, hour=10),
-        CronTrigger(day_of_week="mon-fri", hour=10),
+        [
+            CalendarIntervalTrigger(months=2, hour=10),
+            CronTrigger(day_of_week="mon-fri", hour=10),
+        ]
     )
 
 On the first run, :class:`~triggers.combining.AndTrigger` generates the next
@@ -426,8 +436,8 @@ run times from both the
 :class:`~triggers.cron.CronTrigger`. If the run times coincide, it will
 return that run time. Otherwise, it will calculate a new run time from the trigger that
 produced the earliest run time. It will keep doing this until a match is found, one of
-the triggers has been exhausted or the maximum number of iterations (1000 by default) is
-reached.
+the triggers has been exhausted or the maximum number of iterations (10,000 by
+default) is reached.
 
 If this trigger is created on 2022-06-07 at 09:00:00, its first run times would be:
 
@@ -535,7 +545,7 @@ Here's an example::
     from apscheduler import current_job
 
     def my_task_function():
-        job_info = current_job.get().id
+        job_info = current_job.get()
         print(
             f"This is job {job_info.id} and was spawned from schedule "
             f"{job_info.schedule_id}"
