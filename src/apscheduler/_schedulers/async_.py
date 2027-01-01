@@ -59,7 +59,7 @@ from .._structures import (
     TaskDefaults,
 )
 from .._utils import UnsetValue, create_repr, merge_metadata, unset
-from .._validators import non_negative_number
+from .._validators import non_negative_number, positive_timedelta
 from ..abc import DataStore, EventBroker, JobExecutor, Subscription, Trigger
 from ..datastores.memory import MemoryDataStore
 from ..eventbrokers.local import LocalEventBroker
@@ -123,10 +123,14 @@ class AsyncScheduler:
     cleanup_interval: timedelta | None = attrs.field(
         kw_only=True,
         converter=as_timedelta,
-        validator=optional(instance_of(timedelta)),
+        validator=optional([instance_of(timedelta), positive_timedelta]),
         default=timedelta(minutes=15),
     )
-    lease_duration: timedelta = attrs.field(converter=as_timedelta, default=30)
+    lease_duration: timedelta = attrs.field(
+        converter=as_timedelta,
+        validator=[instance_of(timedelta), positive_timedelta],
+        default=30,
+    )
     logger: Logger = attrs.field(kw_only=True, default=getLogger(__name__))
 
     _state: RunState = attrs.field(init=False, default=RunState.stopped)
