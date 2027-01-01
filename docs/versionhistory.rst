@@ -99,6 +99,8 @@ APScheduler, see the :doc:`migration section <migration>`.
 - Fixed ``Scheduler.run_until_stopped()`` leaking the portal thread, initialized
   services, and ``current_scheduler`` context variable when called without using the
   scheduler as a context manager
+  (`#1314 <https://github.com/agronholm/apscheduler/pull/1314>`_; PR by
+  @volkan-creator)
 
 **4.0.0a6**
 
