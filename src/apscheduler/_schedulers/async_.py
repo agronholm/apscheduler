@@ -135,7 +135,9 @@ class AsyncScheduler:
     _services_initialized: bool = attrs.field(init=False, default=False)
     _scheduler_cancel_scope: CancelScope | None = attrs.field(init=False, default=None)
     _running_jobs: set[Job] = attrs.field(init=False, factory=set)
-    _task_callables: dict[str, Callable] = attrs.field(init=False, factory=dict)
+    _task_callables: dict[str, tuple[str | None, Callable]] = attrs.field(
+        init=False, factory=dict
+    )
 
     def __attrs_post_init__(self) -> None:
         if not self.identity:
@@ -345,6 +347,7 @@ class AsyncScheduler:
         """
         func_ref: str | None = None
         task: Task | None = None
+        func_ref_from_task = False
         if callable(func_or_task_id):
             task_params = get_task_params(func_or_task_id)
             if task_params.id is unset:
@@ -354,6 +357,7 @@ class AsyncScheduler:
                 func = func_or_task_id
         elif isinstance(func_or_task_id, Task):
             func_ref = func_or_task_id.func
+            func_ref_from_task = True
             task_params = TaskParameters(
                 id=func_or_task_id.id,
                 job_executor=func_or_task_id.job_executor,
@@ -408,13 +412,13 @@ class AsyncScheduler:
         )
 
         if callable(func):
-            self._task_callables[task_params.id] = func
             try:
                 func_ref = callable_to_ref(func)
             except SerializationError:
-                pass
+                func_ref = None
 
         modified = False
+        discard_cached_callable = False
         try:
             task = task or await self.data_store.get_task(cast(str, task_params.id))
         except TaskLookupError:
@@ -429,8 +433,9 @@ class AsyncScheduler:
             modified = True
         else:
             changes: dict[str, Any] = {}
-            if func is not unset and task.func != func_ref:
+            if (func is not unset or func_ref_from_task) and task.func != func_ref:
                 changes["func"] = func_ref
+                discard_cached_callable = func_ref_from_task and func is unset
 
             if task_params.job_executor != task.job_executor:
                 changes["job_executor"] = task_params.job_executor
@@ -450,6 +455,13 @@ class AsyncScheduler:
 
         if modified:
             await self.data_store.add_task(task)
+            if discard_cached_callable:
+                # Resolve the new reference on the next execution rather than
+                # keeping the callable cached for the previous reference.
+                self._task_callables.pop(task.id, None)
+
+        if callable(func):
+            self._task_callables[task.id] = (task.func, func)
 
         return task
 
@@ -1089,26 +1101,29 @@ class AsyncScheduler:
                     self.logger.debug("Processing more schedules on the next iteration")
 
     def _get_task_callable(self, task: Task) -> Callable:
-        try:
-            return self._task_callables[task.id]
-        except KeyError as exc:
-            if task.func:
-                try:
-                    func = self._task_callables[task.id] = callable_from_ref(task.func)
-                except DeserializationError as exc:
-                    raise CallableLookupError(
-                        f"Error looking up the callable ({task.func!r}) for task "
-                        f"{task.id!r}"
-                    ) from exc
+        cached = self._task_callables.get(task.id)
+        if cached is not None and cached[0] == task.func:
+            return cached[1]
 
-                return func
+        # Another scheduler may have changed the persisted callable reference.
+        if task.func:
+            try:
+                func = callable_from_ref(task.func)
+            except DeserializationError as exc:
+                raise CallableLookupError(
+                    f"Error looking up the callable ({task.func!r}) for task "
+                    f"{task.id!r}"
+                ) from exc
 
-            raise CallableLookupError(
-                f"Task {task.id} requires a locally defined callable to be run, but no "
-                f"such callable has been defined. Call "
-                f"scheduler.configure_task({task.id!r}, func=...) to define the local "
-                f"callable."
-            ) from exc
+            self._task_callables[task.id] = (task.func, func)
+            return func
+
+        raise CallableLookupError(
+            f"Task {task.id} requires a locally defined callable to be run, but no "
+            f"such callable has been defined. Call "
+            f"scheduler.configure_task({task.id!r}, func=...) to define the local "
+            f"callable."
+        )
 
     async def _process_jobs(self, *, task_status: TaskStatus[None]) -> None:
         wakeup_event = anyio.Event()

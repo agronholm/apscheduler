@@ -220,6 +220,76 @@ class TestAsyncScheduler:
                 assert isinstance(event, TaskUpdated)
                 assert event.task_id == "mytask"
 
+    @pytest.mark.parametrize("local_only", [False, True])
+    async def test_failed_task_update_preserves_previous_callable(
+        self, local_only: bool
+    ) -> None:
+        class FailingStore(MemoryDataStore):
+            fail_update = False
+
+            async def add_task(self, task: Task) -> None:
+                if self.fail_update:
+                    raise RuntimeError("datastore unavailable")
+                await super().add_task(task)
+
+        def initial() -> str:
+            return "returnvalue"
+
+        def replacement() -> None:
+            pass
+
+        before = initial if local_only else dummy_async_job
+        after = replacement if local_only else decorated_job
+        store = FailingStore()
+        async with AsyncScheduler(data_store=store) as scheduler:
+            await scheduler.configure_task("task_update", func=before)
+            await scheduler.start_in_background()
+            assert await scheduler.run_job("task_update") == "returnvalue"
+
+            original_ref = (await store.get_task("task_update")).func
+            store.fail_update = True
+            with pytest.raises(RuntimeError, match="datastore unavailable"):
+                await scheduler.configure_task(
+                    "task_update", func=after, metadata={"revision": 2}
+                )
+            store.fail_update = False
+
+            assert (await store.get_task("task_update")).func == original_ref
+            assert await scheduler.run_job("task_update") == "returnvalue"
+            await scheduler.configure_task("task_update", func=after)
+            assert await scheduler.run_job("task_update") is None
+
+    @pytest.mark.parametrize("locally_configured", [False, True])
+    async def test_worker_refreshes_changed_task_callable(
+        self, locally_configured: bool
+    ) -> None:
+        store = MemoryDataStore()
+        async with (
+            AsyncScheduler(
+                data_store=store,
+                role=SchedulerRole.scheduler,
+            ) as configurator,
+            AsyncScheduler(
+                data_store=store,
+                role=SchedulerRole.worker,
+            ) as worker,
+        ):
+            await configurator.configure_task("mytask", func=dummy_async_job)
+            if locally_configured:
+                await worker.configure_task("mytask", func=dummy_async_job)
+
+            await worker.start_in_background()
+            with fail_after(5):
+                assert await worker.run_job("mytask") == "returnvalue"
+                await configurator.configure_task(
+                    "mytask", func=DummyClass.dummy_class_method
+                )
+                assert await worker.run_job("mytask") == "class"
+                await configurator.configure_task("mytask", metadata={"version": 2})
+                assert await worker.run_job("mytask") == "class"
+                await configurator.configure_task("mytask", func=dummy_async_job)
+                assert await worker.run_job("mytask") == "returnvalue"
+
     @pytest.mark.parametrize(
         "metadata", [{1: "number", "1": "text"}, {"nested": [{1: "number"}]}]
     )
@@ -249,6 +319,84 @@ class TestAsyncScheduler:
             assert tasks[0].id == "mytask"
             assert tasks[0].func == f"{__name__}:dummy_async_job"
             assert tasks[0].job_executor == "async"
+
+    async def test_configure_task_from_task_object_updates_func(self) -> None:
+        # When a Task object is used to update an existing task, the func reference
+        # carried by the object must be applied. The Task branch leaves `func` unset,
+        # so previously a changed reference was silently ignored.
+        old_ref = f"{__name__}:dummy_async_job"
+        new_ref = f"{__name__}:dummy_sync_job"
+        explicit_ref = f"{__name__}:decorated_job"
+
+        async with AsyncScheduler() as scheduler:
+            # Create-path control: a new task built from a Task object keeps its func.
+            await scheduler.configure_task(
+                Task(id="task_update", func=old_ref, job_executor="async")
+            )
+            assert (await scheduler.data_store.get_task("task_update")).func == old_ref
+
+            # Regression: update via a Task object carrying a different func ref.
+            await scheduler.configure_task(
+                Task(id="task_update", func=new_ref, job_executor="async")
+            )
+            assert (await scheduler.data_store.get_task("task_update")).func == new_ref
+
+            # Control: an explicit func= argument still takes precedence over the ref
+            # carried by the Task object.
+            await scheduler.configure_task(
+                Task(id="task_update", func=new_ref, job_executor="async"),
+                func=decorated_job,
+            )
+            assert (
+                await scheduler.data_store.get_task("task_update")
+            ).func == explicit_ref
+
+    async def test_task_object_explicit_local_callable_clears_function_reference(
+        self,
+    ) -> None:
+        reference = f"{__name__}:dummy_async_job"
+        async with AsyncScheduler() as scheduler:
+            await scheduler.configure_task(
+                Task(id="task_update", func=reference, job_executor="async")
+            )
+            await scheduler.start_in_background()
+            assert await scheduler.run_job("task_update") == "returnvalue"
+
+            async def local_callable() -> str:
+                return "local"
+
+            task = await scheduler.configure_task(
+                Task(id="task_update", func=reference, job_executor="async"),
+                func=local_callable,
+            )
+            assert task.func is None
+            assert (await scheduler.data_store.get_task("task_update")).func is None
+            assert await scheduler.run_job("task_update") == "local"
+
+    async def test_configure_task_from_task_object_replaces_cached_callable(
+        self,
+    ) -> None:
+        old_ref = f"{__name__}:dummy_async_job"
+        new_ref = f"{__name__}:decorated_job"
+
+        async with AsyncScheduler() as scheduler:
+            await scheduler.configure_task(
+                Task(id="task_update", func=old_ref, job_executor="async")
+            )
+            await scheduler.start_in_background()
+            assert await scheduler.run_job("task_update") == "returnvalue"
+
+            await scheduler.configure_task(
+                Task(id="task_update", func=new_ref, job_executor="async")
+            )
+            assert await scheduler.run_job("task_update") is None
+
+            # An explicit callable still wins over the Task object's reference.
+            await scheduler.configure_task(
+                Task(id="task_update", func=new_ref, job_executor="async"),
+                func=dummy_async_job,
+            )
+            assert await scheduler.run_job("task_update") == "returnvalue"
 
     async def test_configure_task_with_decorator(self) -> None:
         async with AsyncScheduler() as scheduler:
