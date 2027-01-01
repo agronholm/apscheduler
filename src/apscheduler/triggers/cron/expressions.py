@@ -157,9 +157,11 @@ class RangeExpression(AllExpression):
 
 
 class MonthRangeExpression(RangeExpression):
-    value_re = re.compile(r"(?P<first>[a-z]+)(?:-(?P<last>[a-z]+))?", re.IGNORECASE)
+    value_re = re.compile(
+        r"(?P<first>[a-z]+)(?:-(?P<last>[a-z]+))?(?:/(?P<step>\d+))?$", re.IGNORECASE
+    )
 
-    def __init__(self, first, last=None):
+    def __init__(self, first, last=None, step=None):
         try:
             first_num = MONTHS.index(first.lower()) + 1
         except ValueError:
@@ -173,24 +175,33 @@ class MonthRangeExpression(RangeExpression):
         else:
             last_num = None
 
-        super().__init__(first_num, last_num)
+        super().__init__(first_num, last_num, step)
 
     def __str__(self):
         if self.last != self.first and self.last is not None:
-            return f"{MONTHS[self.first - 1]}-{MONTHS[self.last - 1]}"
-        return MONTHS[self.first - 1]
+            range = f"{MONTHS[self.first - 1]}-{MONTHS[self.last - 1]}"
+        else:
+            range = MONTHS[self.first - 1]
+
+        return f"{range}/{self.step}" if self.step else range
 
     def __repr__(self):
-        args = [f"'{MONTHS[self.first]}'"]
-        if self.last != self.first and self.last is not None:
-            args.append(f"'{MONTHS[self.last - 1]}'")
+        args = [f"'{MONTHS[self.first - 1]}'"]
+        if (self.last != self.first and self.last is not None) or self.step:
+            args.append(
+                f"'{MONTHS[self.last - 1]}'" if self.last is not None else "None"
+            )
+        if self.step:
+            args.append(str(self.step))
         return "{}({})".format(self.__class__.__name__, ", ".join(args))
 
 
 class WeekdayRangeExpression(RangeExpression):
-    value_re = re.compile(r"(?P<first>[a-z]+)(?:-(?P<last>[a-z]+))?", re.IGNORECASE)
+    value_re = re.compile(
+        r"(?P<first>[a-z]+)(?:-(?P<last>[a-z]+))?(?:/(?P<step>\d+))?$", re.IGNORECASE
+    )
 
-    def __init__(self, first, last=None):
+    def __init__(self, first, last=None, step=None):
         try:
             first_num = WEEKDAYS.index(first.lower())
         except ValueError:
@@ -204,17 +215,22 @@ class WeekdayRangeExpression(RangeExpression):
         else:
             last_num = None
 
-        super().__init__(first_num, last_num)
+        super().__init__(first_num, last_num, step)
 
     def __str__(self):
         if self.last != self.first and self.last is not None:
-            return f"{WEEKDAYS[self.first]}-{WEEKDAYS[self.last]}"
-        return WEEKDAYS[self.first]
+            range = f"{WEEKDAYS[self.first]}-{WEEKDAYS[self.last]}"
+        else:
+            range = WEEKDAYS[self.first]
+
+        return f"{range}/{self.step}" if self.step else range
 
     def __repr__(self):
         args = [f"'{WEEKDAYS[self.first]}'"]
-        if self.last != self.first and self.last is not None:
-            args.append(f"'{WEEKDAYS[self.last]}'")
+        if (self.last != self.first and self.last is not None) or self.step:
+            args.append(f"'{WEEKDAYS[self.last]}'" if self.last is not None else "None")
+        if self.step:
+            args.append(str(self.step))
         return "{}({})".format(self.__class__.__name__, ", ".join(args))
 
 

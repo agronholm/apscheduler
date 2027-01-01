@@ -1,6 +1,7 @@
 import pickle
 import sys
 from datetime import datetime, timedelta
+from datetime import timezone as datetime_timezone
 from unittest.mock import Mock
 
 import pytest
@@ -613,6 +614,64 @@ def test_invalid_ranges(values, expected):
 def test_from_crontab(expr, expected_repr, timezone):
     trigger = CronTrigger.from_crontab(expr, timezone)
     assert repr(trigger) == expected_repr
+
+
+@pytest.mark.parametrize(
+    "field_name, named_expression, numeric_expression, crontab, expected_dates",
+    [
+        (
+            "day_of_week",
+            "mon-fri/2",
+            "0-4/2",
+            "0 9 * * {}",
+            [(2026, 1, 5), (2026, 1, 7), (2026, 1, 9), (2026, 1, 12)],
+        ),
+        (
+            "day_of_week",
+            "tue/2",
+            "1/2",
+            "0 9 * * {}",
+            [(2026, 1, 6), (2026, 1, 8), (2026, 1, 10), (2026, 1, 13)],
+        ),
+        (
+            "month",
+            "jan-mar/2",
+            "1-3/2",
+            "0 9 1 {} *",
+            [(2026, 1, 1), (2026, 3, 1), (2027, 1, 1), (2027, 3, 1)],
+        ),
+        (
+            "month",
+            "may/3",
+            "5/3",
+            "0 9 1 {} *",
+            [(2026, 5, 1), (2026, 8, 1), (2026, 11, 1), (2027, 5, 1)],
+        ),
+    ],
+)
+def test_named_range_step_fire_times(
+    field_name, named_expression, numeric_expression, crontab, expected_dates
+):
+    named_trigger = CronTrigger.from_crontab(
+        crontab.format(named_expression), datetime_timezone.utc
+    )
+    numeric_trigger = CronTrigger.from_crontab(
+        crontab.format(numeric_expression), datetime_timezone.utc
+    )
+    restored_trigger = pickle.loads(pickle.dumps(named_trigger, 2))
+    now = datetime(*expected_dates[0], tzinfo=datetime_timezone.utc)
+    previous_fire_time = None
+
+    for trigger in (named_trigger, restored_trigger):
+        assert f"{field_name}='{named_expression}'" in str(trigger)
+        assert f"{field_name}='{named_expression}'" in repr(trigger)
+
+    for date in expected_dates:
+        expected = datetime(*date, 9, tzinfo=datetime_timezone.utc)
+        for trigger in (named_trigger, numeric_trigger, restored_trigger):
+            assert trigger.get_next_fire_time(previous_fire_time, now) == expected
+        previous_fire_time = expected
+        now = expected
 
 
 @pytest.mark.parametrize(
