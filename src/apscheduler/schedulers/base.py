@@ -814,13 +814,43 @@ class BaseScheduler(metaclass=ABCMeta):
         def json_default(obj):
             if hasattr(obj, "__getstate__") and hasattr(obj, "__setstate__"):
                 state = obj.__getstate__()
-                if isinstance(state, Mapping):
+                if isinstance(state, Mapping) and state:
                     return {
                         "__apscheduler_class__": obj_to_ref(obj.__class__),
                         "__apscheduler_state__": state,
                     }
 
             return {"__apscheduler_pickle__": encode_with_pickle(obj)}
+
+        def encode_argument(obj):
+            # Only pass through values that JSON restores as is, as it would silently
+            # convert some others (e.g. tuples and dicts with non-string keys)
+            if obj is None or type(obj) in (str, int, float, bool):
+                return obj
+
+            if type(obj) is list:
+                return [encode_argument(value) for value in obj]
+
+            if type(obj) is dict and all(type(key) is str for key in obj):
+                return {key: encode_argument(value) for key, value in obj.items()}
+
+            # Subclasses of these cannot be recreated from just their class and state
+            if isinstance(obj, (str, int, float, list, tuple, dict)):
+                return {"__apscheduler_pickle__": encode_with_pickle(obj)}
+
+            encoded = json_default(obj)
+            if state := encoded.get("__apscheduler_state__"):
+                encoded["__apscheduler_state__"] = encode_argument(state)
+
+            return encoded
+
+        def get_job_state(job):
+            state = job.__getstate__()
+            state["args"] = [encode_argument(value) for value in state["args"]]
+            state["kwargs"] = {
+                key: encode_argument(value) for key, value in state["kwargs"].items()
+            }
+            return state
 
         with self._jobstores_lock:
             all_jobs = [
@@ -830,19 +860,22 @@ class BaseScheduler(metaclass=ABCMeta):
                 if jobstore in (None, alias)
             ]
 
+        # Serialize the jobs before opening the file, so that a failure to do so won't
+        # destroy a previous export
+        data = json.dumps(
+            {
+                "version": 1,
+                "scheduler_version": version,
+                "jobs": [get_job_state(job) for job in all_jobs],
+            },
+            default=json_default,
+        )
+
         with ExitStack() as stack:
             if not hasattr(outfile, "write"):
                 outfile = stack.enter_context(open(outfile, "w"))
 
-            json.dump(
-                {
-                    "version": 1,
-                    "scheduler_version": version,
-                    "jobs": [job.__getstate__() for job in all_jobs],
-                },
-                outfile,
-                default=json_default,
-            )
+            outfile.write(data)
 
     def import_jobs(self, infile, jobstore="default"):
         """

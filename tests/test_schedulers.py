@@ -3,8 +3,11 @@ import json
 import logging
 import pickle
 import sys
+from collections import OrderedDict
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone
+from http import HTTPStatus
+from http.cookies import SimpleCookie
 from io import StringIO
 from queue import Queue
 from threading import Thread
@@ -45,6 +48,23 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.schedulers.base import STATE_RUNNING, STATE_STOPPED, BaseScheduler
 from apscheduler.triggers.base import BaseTrigger
 from apscheduler.util import localize, undefined
+
+
+class DummyArgument:
+    def __init__(self, state):
+        self.state = state
+
+    def __getstate__(self):
+        return self.state
+
+    def __setstate__(self, state):
+        self.state = state
+
+    def __eq__(self, other):
+        return isinstance(other, DummyArgument) and self.state == other.state
+
+    def __repr__(self):
+        return f"DummyArgument({self.state})"
 
 
 class DummyScheduler(BaseScheduler):
@@ -810,6 +830,47 @@ Jobstore other:
             "start_date='2024-11-24 14:04:00 UTC+02:00', "
             "timezone='Europe/Berlin')>"
         )
+
+    @pytest.mark.parametrize(
+        "value",
+        [
+            pytest.param({1: "a", "1": "b", None: "c"}, id="nonstring_keys"),
+            pytest.param({("a", 1): 2}, id="tuple_keys"),
+            pytest.param({"a": [("b", 1), {2: 3}]}, id="nested"),
+            pytest.param(HTTPStatus.OK, id="int_enum"),
+            pytest.param(OrderedDict(a=1), id="ordereddict"),
+            pytest.param(SimpleCookie("a=b")["a"], id="stateful_dict_subclass"),
+            pytest.param(DummyArgument({"a": {1: (2, 3)}}), id="stateful"),
+            pytest.param(DummyArgument({}), id="empty_state"),
+            pytest.param([1, 2.5, True, None, "\u65e5", {"a": {}}], id="json_types"),
+        ],
+    )
+    def test_export_import_jobs_argument_types(self, scheduler, value):
+        scheduler.start(paused=True)
+        scheduler.add_job(print, "date", args=[value], kwargs={"end": value})
+        buffer = StringIO()
+        scheduler.export_jobs(buffer)
+
+        new_scheduler = DummyScheduler()
+        new_scheduler.start(paused=True)
+        buffer.seek(0)
+        new_scheduler.import_jobs(buffer)
+        (job,) = new_scheduler.get_jobs()
+        # Compare the representations too, as e.g. HTTPStatus.OK == 200
+        assert job.args == [value]
+        assert repr(job.args) == repr([value])
+        assert job.kwargs == {"end": value}
+        assert repr(job.kwargs) == repr({"end": value})
+
+    def test_export_jobs_failure_keeps_file(self, scheduler, tmp_path):
+        path = tmp_path / "jobs.json"
+        path.write_text("previous export")
+        scheduler.start(paused=True)
+        scheduler.add_job(lambda: None, "date")
+        with pytest.raises(ValueError, match="This Job cannot be serialized"):
+            scheduler.export_jobs(path)
+
+        assert path.read_text() == "previous export"
 
     def test_export_jobs_scheduler_not_started(self, scheduler):
         with pytest.raises(
