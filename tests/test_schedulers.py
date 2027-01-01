@@ -10,7 +10,6 @@ from contextlib import AsyncExitStack
 from datetime import UTC, datetime, timedelta
 from functools import partial
 from inspect import signature
-from pathlib import Path
 from queue import Queue
 from types import ModuleType
 from typing import Any, cast
@@ -262,19 +261,16 @@ class TestAsyncScheduler:
 
     @pytest.mark.parametrize("locally_configured", [False, True])
     async def test_worker_refreshes_changed_task_callable(
-        self, tmp_path: Path, locally_configured: bool
+        self, locally_configured: bool
     ) -> None:
-        pytest.importorskip("sqlalchemy")
-        from apscheduler.datastores.sqlalchemy import SQLAlchemyDataStore
-
-        url = f"sqlite:///{tmp_path / 'scheduler.db'}"
+        store = MemoryDataStore()
         async with (
             AsyncScheduler(
-                data_store=SQLAlchemyDataStore(url),
+                data_store=store,
                 role=SchedulerRole.scheduler,
             ) as configurator,
             AsyncScheduler(
-                data_store=SQLAlchemyDataStore(url),
+                data_store=store,
                 role=SchedulerRole.worker,
             ) as worker,
         ):
