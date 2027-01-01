@@ -55,6 +55,7 @@ from apscheduler import (
     TaskUpdated,
     current_async_scheduler,
     current_job,
+    current_scheduler,
     task,
 )
 from apscheduler.abc import DataStore
@@ -1716,6 +1717,33 @@ class TestSyncScheduler:
 
         event = queue.get(timeout=1)
         assert isinstance(event, SchedulerStopped)
+
+    def test_run_until_stopped_without_contextmanager(self) -> None:
+        previous_scheduler = current_scheduler.get()
+        threads_before = set(threading.enumerate())
+        scheduler = Scheduler()
+
+        def stop_when_started() -> None:
+            deadline = time.monotonic() + 5
+            while scheduler.state is not RunState.started:
+                if time.monotonic() >= deadline:
+                    return
+                time.sleep(0.005)
+            scheduler.stop()
+
+        stopper = threading.Thread(target=stop_when_started, daemon=True)
+        stopper.start()
+        try:
+            scheduler.run_until_stopped()
+            stopper.join(timeout=2)
+            assert not stopper.is_alive()
+            assert scheduler.state is RunState.stopped
+            assert scheduler._portal is None
+            assert not scheduler._async_scheduler._services_initialized
+            assert current_scheduler.get() is previous_scheduler
+            assert set(threading.enumerate()) == threads_before
+        finally:
+            scheduler._exit_stack.close()
 
     def test_uwsgi_threads_error(self, monkeypatch: MonkeyPatch) -> None:
         mod = ModuleType("uwsgi")

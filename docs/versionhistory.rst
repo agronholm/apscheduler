@@ -96,6 +96,11 @@ APScheduler, see the :doc:`migration section <migration>`.
 - Fixed ``MemoryDataStore`` sorting schedules by local clock time when clocks move
   back, which could delay schedules that were already due
   (`#1288 <https://github.com/agronholm/apscheduler/pull/1288>`_; PR by @loaff123)
+- Fixed ``Scheduler.run_until_stopped()`` leaking the portal thread, initialized
+  services, and ``current_scheduler`` context variable when called without using the
+  scheduler as a context manager
+  (`#1314 <https://github.com/agronholm/apscheduler/pull/1314>`_; PR by
+  @volkan-creator)
 
 **4.0.0a6**
 

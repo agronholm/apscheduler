@@ -150,8 +150,6 @@ class Scheduler:
                 if exit_stack is None:
                     self._exit_stack = exit_stack = ExitStack()
                     atexit.register(self._exit_stack.close)
-                else:
-                    exit_stack = self._exit_stack
 
                 # Set this scheduler as the current synchronous scheduler
                 token = current_scheduler.set(self)
