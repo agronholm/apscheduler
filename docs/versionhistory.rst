@@ -9,7 +9,7 @@ APScheduler, see the :doc:`migration section <migration>`.
 - Fixed ``export_jobs()`` silently changing job arguments that JSON cannot represent
   exactly (for example, turning tuples into lists and integer dictionary keys into
   strings), and wiping the existing target file when the export fails
-  (PR by @Capacitator)
+  (`#1316 <https://github.com/agronholm/apscheduler/pull/1316>`_; PR by @Capacitator)
 
 **3.11.4**
 
