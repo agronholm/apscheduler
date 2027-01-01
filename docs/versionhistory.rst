@@ -4,6 +4,13 @@ Version history
 To find out how to migrate your application from a previous version of
 APScheduler, see the :doc:`migration section <migration>`.
 
+**UNRELEASED**
+
+- Fixed ``export_jobs()`` silently changing job arguments that JSON cannot represent
+  exactly (for example, turning tuples into lists and integer dictionary keys into
+  strings), and wiping the existing target file when the export fails
+  (PR by @Capacitator)
+
 **3.11.4**
 
 - Included job IDs in scheduler and executor log messages so adding, running,
