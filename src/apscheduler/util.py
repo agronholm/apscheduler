@@ -388,13 +388,17 @@ def check_callable_args(func, args, kwargs):
     # kwargs that didn't match any of the parameters in the signature
     unmatched_kwargs = list(kwargs)
     # indicates if the signature defines *args and **kwargs respectively
-    has_varargs = has_var_kwargs = False
+    has_varargs = False
 
     try:
         sig = signature(func, follow_wrapped=False)
     except ValueError:
         # signature() doesn't work against every kind of callable
         return
+
+    has_var_kwargs = any(
+        param.kind == param.VAR_KEYWORD for param in sig.parameters.values()
+    )
 
     for param in sig.parameters.values():
         if param.kind == param.POSITIONAL_OR_KEYWORD:
@@ -409,7 +413,7 @@ def check_callable_args(func, args, kwargs):
         elif param.kind == param.POSITIONAL_ONLY:
             if unmatched_args:
                 del unmatched_args[0]
-            elif param.name in unmatched_kwargs:
+            elif param.name in unmatched_kwargs and not has_var_kwargs:
                 unmatched_kwargs.remove(param.name)
                 positional_only_kwargs.append(param.name)
             elif param.default is param.empty:
@@ -421,8 +425,6 @@ def check_callable_args(func, args, kwargs):
                 unsatisfied_kwargs.append(param.name)
         elif param.kind == param.VAR_POSITIONAL:
             has_varargs = True
-        elif param.kind == param.VAR_KEYWORD:
-            has_var_kwargs = True
 
     # Make sure there are no conflicts between args and kwargs
     if pos_kwargs_conflicts:

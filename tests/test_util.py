@@ -456,6 +456,28 @@ class TestCheckCallableArgs:
             "The following arguments cannot be given as keyword arguments: value"
         )
 
+    def test_positional_only_name_with_var_kwargs(self):
+        """
+        Tests that a keyword argument sharing a positional-only parameter's name is accepted
+        when the callable accepts **kwargs (PEP 570).
+        """
+        from collections import Counter
+
+        def optional_pos_only(x=1, /, **kwargs):
+            return x, kwargs
+
+        def required_pos_only(x, /, **kwargs):
+            return x, kwargs
+
+        check_callable_args(Counter, (), {"iterable": 2})
+        check_callable_args(optional_pos_only, (), {"x": 2})
+        check_callable_args(required_pos_only, (1,), {"x": 2})
+
+        with pytest.raises(
+            ValueError, match="^The following arguments have not been supplied: x$"
+        ):
+            check_callable_args(required_pos_only, (), {"x": 2})
+
     def test_unfulfilled_kwargs(self):
         """
         Tests that attempting to schedule a job where not all keyword-only arguments are fulfilled
