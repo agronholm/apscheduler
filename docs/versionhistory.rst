@@ -8,6 +8,7 @@ APScheduler, see the :doc:`migration section <migration>`.
 
 - Fixed ``IntervalTrigger`` adding the ``jitter`` of every run to the next one, which
   made the schedule drift later and later from ``start_date``
+  (`#1321 <https://github.com/agronholm/apscheduler/pull/1321>`_; PR by @PedroHenrique0713)
 
 **3.11.4**
 
