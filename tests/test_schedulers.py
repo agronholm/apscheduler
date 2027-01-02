@@ -406,6 +406,22 @@ class TestBaseScheduler:
         scheduler.add_executor(DummyExecutor(), "exec2")
         assert len(events) == 1
 
+    def test_remove_listener_added_more_than_once(self, scheduler):
+        """
+        Test that every registration of a callback is removed, including adjacent ones,
+        while other listeners stay in place.
+
+        """
+        events, other = [], []
+        scheduler.add_listener(events.append, EVENT_EXECUTOR_ADDED)
+        scheduler.add_listener(events.append, EVENT_EXECUTOR_REMOVED)
+        scheduler.add_listener(other.append, EVENT_EXECUTOR_ADDED)
+        scheduler.remove_listener(events.append)
+        scheduler.add_executor(DummyExecutor(), "exec1")
+        scheduler.remove_executor("exec1")
+        assert events == []
+        assert len(other) == 1
+
     def test_add_job_return_value(self, scheduler, timezone):
         """Test that when a job is added to a stopped scheduler, a Job instance is returned."""
         job = scheduler.add_job(

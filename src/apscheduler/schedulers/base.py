@@ -417,9 +417,9 @@ class BaseScheduler(metaclass=ABCMeta):
         """Removes a previously added event listener."""
 
         with self._listeners_lock:
-            for i, (cb, _) in enumerate(self._listeners):
-                if callback == cb:
-                    del self._listeners[i]
+            self._listeners = [
+                (cb, mask) for cb, mask in self._listeners if callback != cb
+            ]
 
     def add_job(
         self,

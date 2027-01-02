@@ -4,6 +4,12 @@ Version history
 To find out how to migrate your application from a previous version of
 APScheduler, see the :doc:`migration section <migration>`.
 
+**UNRELEASED**
+
+- Fixed ``remove_listener()`` leaving a callback subscribed when it had been added
+  more than once in a row
+  (`#1317 <https://github.com/agronholm/apscheduler/pull/1317>`_; PR by @olaolae98-wq)
+
 **3.11.4**
 
 - Included job IDs in scheduler and executor log messages so adding, running,
