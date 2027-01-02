@@ -80,6 +80,14 @@ class IntervalTrigger(BaseTrigger):
     def get_next_fire_time(self, previous_fire_time, now):
         if previous_fire_time:
             next_fire_time = previous_fire_time.timestamp() + self.interval_length
+            if self.jitter:
+                # Leave out the jitter of the previous fire time so it doesn't add up
+                elapsed = previous_fire_time.astimezone(
+                    timezone.utc
+                ) - self.start_date.astimezone(timezone.utc)
+                offset = (elapsed % self.interval).total_seconds()
+                if offset <= self.jitter:
+                    next_fire_time -= offset
         elif self.start_date.timestamp() > now.timestamp():
             next_fire_time = self.start_date.timestamp()
         else:

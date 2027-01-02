@@ -221,6 +221,31 @@ def test_jitter_produces_different_valid_results(timezone):
     assert 1 < len(results)
 
 
+@pytest.mark.parametrize("interval", [1, 60, 0.5], ids=["short", "long", "fraction"])
+def test_jitter_does_not_accumulate(timezone, interval):
+    """Test that every fire time is delayed from the schedule, not from the last run."""
+    start_date = localize(datetime(2026, 1, 1), timezone)
+    trigger = IntervalTrigger(
+        seconds=interval, start_date=start_date, timezone=timezone, jitter=interval / 4
+    )
+    fire_time = None
+    for i in range(200):
+        fire_time = trigger.get_next_fire_time(fire_time, fire_time or start_date)
+        delay = (fire_time - start_date).total_seconds() - i * interval
+        assert -0.001 <= delay <= interval / 4 + 0.001
+
+
+def test_jitter_custom_previous_fire_time(timezone):
+    """Test that the interval is kept after a run that was not on the schedule."""
+    start_date = localize(datetime(2026, 1, 1), timezone)
+    trigger = IntervalTrigger(
+        hours=1, start_date=start_date, timezone=timezone, jitter=60
+    )
+    previous = start_date + timedelta(minutes=20)
+    next_fire_time = trigger.get_next_fire_time(previous, previous)
+    assert timedelta(hours=1) <= next_fire_time - previous <= timedelta(minutes=61)
+
+
 @pytest.mark.parametrize(
     "trigger_args, start_date, start_date_dst, correct_next_date",
     [
