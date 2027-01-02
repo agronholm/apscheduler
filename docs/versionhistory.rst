@@ -4,6 +4,12 @@ Version history
 To find out how to migrate your application from a previous version of
 APScheduler, see the :doc:`migration section <migration>`.
 
+**UNRELEASED**
+
+- Fixed ``check_callable_args()`` rejecting keyword arguments that share a name with
+  a positional-only parameter when the callable accepts ``**kwargs``
+  (`#1318 <https://github.com/agronholm/apscheduler/issues/1318>`_)
+
 **3.11.4**
 
 - Included job IDs in scheduler and executor log messages so adding, running,
