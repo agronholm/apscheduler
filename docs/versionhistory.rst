@@ -8,6 +8,7 @@ APScheduler, see the :doc:`migration section <migration>`.
 
 - Fixed ``remove_listener()`` leaving a callback subscribed when it had been added
   more than once in a row
+  (`#1317 <https://github.com/agronholm/apscheduler/pull/1317>`_; PR by @olaolae98-wq)
 
 **3.11.4**
 
