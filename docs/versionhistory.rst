@@ -4,6 +4,11 @@ Version history
 To find out how to migrate your application from a previous version of
 APScheduler, see the :doc:`migration section <migration>`.
 
+**UNRELEASED**
+
+- Fixed ``IntervalTrigger`` adding the ``jitter`` of every run to the next one, which
+  made the schedule drift later and later from ``start_date``
+
 **3.11.4**
 
 - Included job IDs in scheduler and executor log messages so adding, running,
