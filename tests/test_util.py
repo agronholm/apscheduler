@@ -474,7 +474,7 @@ class TestCheckCallableArgs:
         check_callable_args(required_pos_only, (1,), {"x": 2})
 
         with pytest.raises(
-            ValueError, match="^The following arguments have not been supplied: x$"
+            ValueError, match=r"^The following arguments have not been supplied: x$"
         ):
             check_callable_args(required_pos_only, (), {"x": 2})
 
